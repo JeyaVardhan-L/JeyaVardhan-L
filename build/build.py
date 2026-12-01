@@ -34,10 +34,12 @@ FONT_FILES = {
     ("serif", 500, "italic"): "SourceSerif4-MediumItalic.ttf",
     ("mono", 400, "normal"): "JetBrainsMono-Regular.ttf",
     ("mono", 500, "normal"): "JetBrainsMono-Medium.ttf",
+    ("display", 700, "normal"): "MonaSans-SemiExpandedBold.ttf",   # GitHub's own typeface, for the name
 }
 FAMILY = {
     "serif": "FSerif, 'Source Serif 4', Georgia, serif",
     "mono": "FMono, 'JetBrains Mono', Consolas, monospace",
+    "display": "FDisplay, 'Mona Sans', 'Segoe UI', sans-serif",
 }
 CHARSET = "".join(chr(c) for c in range(0x20, 0x7F)) + "·→←—–’‘“”…•°×é"
 
@@ -152,10 +154,11 @@ class Svg:
     def render(self):
         faces = []
         for fam, weight, style in sorted(self.used):
-            faces.append(f"@font-face{{font-family:{'FSerif' if fam == 'serif' else 'FMono'};font-weight:{weight};"
+            faces.append(f"@font-face{{font-family:{dict(serif='FSerif', mono='FMono', display='FDisplay')[fam]};font-weight:{weight};"
                          f"font-style:{style};src:url(data:font/woff;base64,{fnt(fam, weight, style).b64()}) format('woff')}}")
         css = "".join(faces) + (
             f".s{{font-family:{FAMILY['serif']};font-optical-sizing:auto;text-rendering:optimizeLegibility}}"
+            f".d{{font-family:{FAMILY['display']};text-rendering:optimizeLegibility}}"
             f".m{{font-family:{FAMILY['mono']};font-variant-ligatures:none;font-feature-settings:'liga' 0,'calt' 0}}"
             "*{transform-box:view-box}"
         ) + "".join(sorted(self.css)) + "@media (prefers-reduced-motion:reduce){.a{animation:none!important}}"
@@ -788,23 +791,27 @@ def ascii_scanner(s, cfg, x, y, cols=48, rows=18):
 
 def hero(cfg):
     h = cfg["hero"]
-    W, H = 1000, 530
+    W, H = 1000, 576
     s = Svg(W, H, f'{cfg["name"]}. ' + " ".join(h["typing"]))
     s.panel()
-    s.defs.append(f'<clipPath id="panel"><rect x="1" y="1" width="{W-2}" height="{H-2}" rx="12"/></clipPath>')
-    s.add('<g clip-path="url(#panel)">')
+    s.defs.append(f'<clipPath id="panel"><rect x="1" y="1" width="{W-2}" height="290" rx="12"/></clipPath>')
+    s.add('<g clip-path="url(#panel)">')   # the banner stays inside its own frame
     SCENES[h["scene"]](s, 0, 0, W, 290)
     s.add("</g>")
-    ascii_scanner(s, cfg, 40, 250)
-    x = 392
-    s.text(x, 316, h["eyebrow"], "mono", 12, 500, fill=C["muted"], ls=2.2, upper=True)
-    size = 54
-    while sum(fnt("serif", 500, "italic" if it else "normal").width(t, size) for t, it in segments(h["name_line"])) > W - x - 36:
-        size -= 2
-    s.rich(x, 382, h["name_line"], size, 500)
-    s.add(f'<line x1="{x}" x2="{W-40}" y1="414" y2="414" stroke="{C["edge"]}"/>')
-    typer(s, x, 452, h["prompt"], h["typing"])
-    s.text(x, 486, h["meta"], "mono", 10.5, fill=C["faint"], ls=1.4, upper=True)
+    # one row under the banner: the ASCII scanner, and the name block lined up with its top and bottom
+    y0 = 306
+    bw, bh = ascii_scanner(s, cfg, 40, y0)
+    x = 40 + bw + 40
+    s.text(x, y0 + 22, h["eyebrow"], "mono", 12, 500, fill=C["muted"], ls=2.2, upper=True)
+    size = 52
+    while fnt("display", 700).width(h["name_line"].replace("*", ""), size, -0.02 * size) > W - x - 40:
+        size -= 1
+    spans = "".join(f'<tspan fill="{C["accent"] if it else C["ink"]}">{escape(t)}</tspan>' for t, it in segments(h["name_line"]))
+    s.used.add(("display", 700, "normal"))
+    s.add(f'<text x="{x}" y="{y0 + 110}" class="d" font-size="{size}" font-weight="700" letter-spacing="{-0.02*size:.2f}">{spans}</text>')
+    s.add(f'<line x1="{x}" x2="{W-40}" y1="{y0 + 140}" y2="{y0 + 140}" stroke="{C["edge"]}"/>')
+    typer(s, x, y0 + 184, h["prompt"], h["typing"])
+    s.text(x, y0 + bh - 12, h["meta"], "mono", 10.5, fill=C["faint"], ls=1.4, upper=True)
     s.save("hero.svg")
 
 
@@ -914,7 +921,6 @@ def city(cfg, days):
     s.panel()
     s.text(36, 44, "Commit city", "mono", 11, 500, fill=C["accent"], ls=1.6, upper=True)
     s.text(36, 66, f"{total:,} contributions in the last year. One building per day.", "serif", 15, style="italic", fill=C["ink2"])
-    s.text(W - 36, 44, f"Tallest · {best['count']} on {best['date']}", "mono", 10.5, 500, fill=C["muted"], ls=1.2, anchor="end", upper=True)
     for i, col in enumerate(CITY):
         s.add(f'<rect x="{W-36-(5-i)*16}" y="56" width="10" height="10" fill="{col}"/>')
     O = np.array([ox, oy])
