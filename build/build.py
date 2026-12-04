@@ -432,76 +432,280 @@ ROVER = [
 ]
 
 
-def launch_scene(s, x0, y0, W, H, P=5):
+# --- the name, in a bitmap face like the classic Mac system font (2px stems, square corners) ---
+
+GLYPHS = {
+    "L": ["##......"] * 10 + ["########"] * 2,
+    "J": ["......##"] * 9 + ["##....##", ".######.", "..####.."],
+    "l": ["##"] * 12,
+    "e": ["", "", "", "..####..", ".##..##.", "##....##", "##....##", "########", "##......", "##......", ".##...##", "..#####."],
+    "k": ["##......"] * 3 + ["##....##", "##...##.", "##..##..", "##.##...", "####....", "##.##...", "##..##..", "##...##.", "##....##"],
+    "a": ["", "", "", ".#####.", "##...##", ".....##", ".######", "##...##", "##...##", "##...##", "##..###", ".###.##"],
+    "y": ["", "", ""] + ["##....##"] * 7 + ["##...###", ".####.##", "......##", "##...##.", ".#####.."],
+    "v": ["", "", ""] + ["##....##"] * 5 + [".##..##.", ".##..##.", "..####..", "...##..."],
+    "r": ["", "", "", "##.###.", "####.##", "###....", "##.....", "##.....", "##.....", "##.....", "##.....", "##....."],
+    "d": ["......##"] * 3 + [".####.##", "##..####", "##....##", "##....##", "##....##", "##....##", "##....##", "##...###", ".####.##"],
+    "h": ["##......"] * 3 + ["##.####.", "####..##", "###...##"] + ["##....##"] * 6,
+    "n": ["", "", "", "##.####.", "####..##", "###...##"] + ["##....##"] * 6,
+}
+
+
+def pixel_text(s, x, y_base, text, P, colours, shadow=True):
+    """Draws `text` (with *accent* words) from GLYPHS. y_base is the baseline. Returns the width."""
+    cx = x
+    out_s, out = [], []
+    for part, accent in segments(text):
+        col, sh = colours[1] if accent else colours[0]
+        for ch in part:
+            if ch == " ":
+                cx += 5 * P
+                continue
+            g = GLYPHS[ch]
+            w = max(len(r) for r in g)
+            top = y_base - 12 * P
+            for j, row in enumerate(g):
+                i = 0
+                while i < len(row):
+                    if row[i] != "#":
+                        i += 1
+                        continue
+                    k = i
+                    while k < len(row) and row[k] == "#":
+                        k += 1
+                    rx, ry = cx + i * P, top + j * P
+                    out.append(f'<rect x="{rx}" y="{ry}" width="{(k-i)*P}" height="{P}" fill="{col}"/>')
+                    if shadow:
+                        out_s.append(f'<rect x="{rx+P}" y="{ry+P}" width="{(k-i)*P}" height="{P}" fill="{sh}"/>')
+                    i = k
+            cx += (w + 2) * P
+    s.add(f'<g shape-rendering="crispEdges">{"".join(out_s)}{"".join(out)}</g>')
+    return cx - x - 2 * P
+
+
+def pixel_text_width(text, P):
+    w = 0
+    for ch in text.replace("*", ""):
+        w += 5 * P if ch == " " else (max(len(r) for r in GLYPHS[ch]) + 2) * P
+    return w - 2 * P
+
+
+# --- the launch: a dusk sky over water, a launch complex, a rocket that climbs smoothly ---
+
+DUSK = ["#0d1117", "#0f1a2e", "#13223f", "#182b52", "#1f3264", "#2b3577", "#3d3784", "#553a8a", "#6e3d89", "#874385"]
+
+ROCKET_L = [
+    "....w....",
+    "...www...",
+    "...wwg...",
+    "..wwwwg..",
+    "..wwwwg..",
+    "..wBBBg..",
+    "..wwwwg..",
+    "..wwBwg..",
+    "..wBkBg..",
+    "..wwBwg..",
+    "..wwwwg..",
+    "..wwwwg..",
+    "..wwwwg..",
+    "..BBBBB..",
+    "..wwwwg..",
+    "..wwwwg..",
+    "..wwwwg..",
+    "..wwwwg..",
+    ".BwwwwgB.",
+    "BBwwwwgBB",
+    "BBwwwwgBB",
+    "B..sss..B",
+    "...sss...",
+]
+ROCKET_L_MAP = {"w": "#f0f6fc", "g": "#9198a1", "B": "#4493f8", "k": "#0d1117", "s": "#484f58"}
+FLAME_L = [
+    ["..yoooy..", "..yhhhy..", "...yhy...", "...oyo...", "....o....", "....d...."],
+    ["..yoooy..", ".yohhhoy.", "..yohoy..", "...oyo...", "...o.o...", "...d....."],
+    ["..yoooy..", "..yhhhy..", "..yohoy..", "...oyo...", "....oo...", ".....d..."],
+]
+FLAME_L_MAP = {"h": "#fff8e6", "y": "#e3b341", "o": "#f0883e", "d": "#bd561d"}
+
+
+def launch_scene(s, x0, y0, W, H, P=4):
     gw, gh = W // P, H // P
     p = Pix(gw, gh)
-    ground = gh - 10
-    p.sky(["void", "night1", "night2", "night3", "night4", "glow"], 0, ground)
-    # striped synthwave sun, sinking behind the hills
-    cx, cy, r = int(gw * 0.74), ground - 13, 14
+    horizon = int(gh * 0.70)          # where the water starts
+    shore = horizon + 7                # where the ground starts
+
+    # sky: solid bands with a 2-row ordered dither between them, so the gradient reads clearly
+    band = horizon / len(DUSK)
+    for y in range(horizon):
+        i = min(len(DUSK) - 1, int(y / band))
+        frac = y / band - i
+        for x in range(gw):
+            j = i + 1 if (i + 1 < len(DUSK) and frac > 0.62 and BAYER[y % 4, x % 4] < (frac - 0.62) / 0.38) else i
+            p.set(x, y, DUSK[j])
+
+    # the sun, low and striped, half sunk into the water
+    sx, sy, sr = int(gw * 0.76), horizon - 2, 17
 
     def sun(x, y):
-        if y > cy - 2 and (y - cy + 2) % 3 == 0:   # the stripes get closer near the horizon
+        if y > sy - 9 and (y - (sy - 9)) % 4 in (0,) and y > sy - 9:
             return None
-        t = (y - (cy - r)) / (2 * r)
-        return mix(PX["sky"], PX["purple"], max(0, min(1, t)) ** 1.1)
-    disc(p, cx, cy, r, sun)
-    hills(p, ground - 4, 4, 0.045, 1.2, PX["hill1"], PX["rim"])
-    hills(p, ground + 1, 3, 0.08, 4.0, PX["hill2"], PX["blue3"])
-    p.rect(0, ground + 2, gw, gh - ground - 2, PX["ground"])
-    for y in range(ground + 2, gh):   # ground darkens into the page
+        t = (y - (sy - sr)) / sr
+        stops = ["#ffd27a", "#ffa657", "#f778ba", "#bc8cff"]
+        k = max(0.0, min(0.999, t)) * (len(stops) - 1)
+        return mix(stops[int(k)], stops[int(k) + 1], k - int(k))
+    disc(p, sx, sy, sr, lambda x, y: sun(x, y) if y < horizon else None)
+
+    # far mountains, with a lit rim on the sun side
+    rnd = np.random.default_rng(6)
+    ridge = []
+    h_ = horizon - 10
+    for x in range(gw):
+        h_ += rnd.integers(-1, 2)
+        h_ = int(np.clip(h_, horizon - 17, horizon - 4))
+        ridge.append(h_)
+    ridge = [int(round(np.mean(ridge[max(0, i - 2):i + 3]))) for i in range(gw)]
+    for x in range(gw):
+        if abs(x - sx) < sr + 6:       # keep the sun clear
+            continue
+        for y in range(ridge[x], horizon):
+            p.set(x, y, "#262a63")
+        p.set(x, ridge[x], "#4a4a9e" if x > 0 and ridge[x] <= ridge[x - 1] else "#36398a")
+    # nearer hills on the left, behind the launch site
+    for x in range(gw):
+        t = 1 - x / (gw * 0.45)
+        if t <= 0:
+            continue
+        top = int(horizon - 2 - 7 * t ** 1.4 + np.sin(x / 5) * 1)
+        for y in range(top, horizon):
+            p.set(x, y, "#1b1f4d")
+        p.set(x, top, "#2e3478")
+
+    # water, with the sun's reflection broken into lines
+    for y in range(horizon, shore):
         for x in range(gw):
-            if (y - ground) / (gh - ground) > BAYER[y % 4, x % 4] + 0.25:
+            p.set(x, y, "#1a2150" if (y - horizon) % 3 else "#222a60")
+    refl = []                          # the sun's reflection: tidy lines that shrink with depth
+    rows = shore - horizon
+    for k, y in enumerate(range(horizon, shore)):
+        if k % 2:
+            continue
+        half = int(sr * 0.85 * (1 - k / (rows + 1)))
+        col = "#ffa657" if k < 2 else ("#f778ba" if k < 5 else "#bc8cff")
+        gap = 2 + k // 2
+        refl.append((sx - half, y, half - gap, col))
+        refl.append((sx + gap, y, half - gap, col))
+        if k >= 2:
+            refl.append((sx - 1, y, 2, col))
+
+    # ground: dark shore that sinks into the page
+    for x in range(gw):
+        for y in range(shore, gh):
+            p.set(x, y, "#11152e")
+        p.set(x, shore, "#1f2552")
+    for y in range(shore + 4, gh):
+        for x in range(gw):
+            if (y - shore - 4) / (gh - shore - 4) > BAYER[y % 4, x % 4] + 0.1:
                 p.set(x, y, C["panel"])
-    # launch tower: a lattice with a warning light
-    tx, pad = int(gw * 0.13), ground + 1
-    for y in range(pad - 22, pad):
-        p.set(tx, y, PX["steel"]); p.set(tx + 3, y, PX["steel"])
-        if y % 3 == 0:
-            p.rect(tx, y, 4, 1, PX["steel"])
-        elif y % 3 == 1:
-            p.set(tx + 1, y, PX["grey3"]); p.set(tx + 2, y, PX["grey3"])
-    for i in range(3):
-        p.set(tx + 4 + i, pad - 18 + i * 6, PX["grey3"])
-    p.rect(tx - 2, pad, 14, 1, PX["steel"])
-    star_svg = stars(s, p, P, x0, y0, 42, ground - 14, seed=4)
-    p.fade(l=0.04, r=0.04)
+
+    # launch complex: tower with lattice, gantry arm, pad, hangar, water tower
+    tx, pad = 34, shore
+    for y in range(pad - 40, pad):
+        p.set(tx, y, "#3d4466"); p.set(tx + 4, y, "#3d4466")
+        if y % 4 == 0:
+            p.rect(tx, y, 5, 1, "#3d4466")
+        else:
+            p.set(tx + 1 + (y % 4) - 1, y, "#2a3050")
+    p.rect(tx + 5, pad - 33, 7, 1, "#3d4466")      # gantry arm
+    p.rect(tx + 5, pad - 21, 7, 1, "#3d4466")
+    p.rect(tx - 3, pad, 26, 2, "#2a3050")            # pad
+    p.rect(tx + 6, pad - 1, 12, 1, "#3d4466")
+    hx = 62                                           # hangar with lit windows
+    p.rect(hx, pad - 9, 16, 9, "#1f2440")
+    p.rect(hx, pad - 10, 16, 1, "#2e3560")
+    for i in range(hx + 2, hx + 14, 3):
+        p.set(i, pad - 6, "#e3b341")
+    p.rect(hx + 5, pad - 4, 5, 4, "#151a33")
+    wx = 18                                           # water tower
+    p.rect(wx, pad - 14, 6, 4, "#2a3050")
+    p.set(wx + 1, pad - 10, "#2a3050"); p.set(wx + 4, pad - 10, "#2a3050")
+    for y in range(pad - 10, pad):
+        p.set(wx + 1, y, "#2a3050"); p.set(wx + 4, y, "#2a3050")
+
+    star_svg = stars(s, p, P, x0, y0, 70, int(horizon * 0.5), seed=4, twinkle=0.35)
+    p.fade(l=0.03, r=0.03)
     s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
-    # tower light
+
+    # bright four-point stars
+    s.css.add("@keyframes tw{0%,100%{opacity:.15}50%{opacity:1}}.tw{animation:tw 3s steps(4) infinite}")
+    for (bx, by) in ((70, 6), (150, 10), (226, 4), (112, 18)):
+        s.add(f'<g class="a tw" style="animation-delay:-{bx % 3}s;animation-duration:4s">'
+              f'<rect x="{x0+bx*P}" y="{y0+(by-1)*P}" width="{P}" height="{3*P}" fill="#cae8ff"/>'
+              f'<rect x="{x0+(bx-1)*P}" y="{y0+by*P}" width="{3*P}" height="{P}" fill="#cae8ff"/></g>')
+
+    # clouds drifting slowly across the glow
+    s.css.add("@keyframes cloud{from{transform:translateX(-14px)}to{transform:translateX(14px)}}"
+              ".cloud{animation:cloud 24s ease-in-out infinite alternate}")
+    for i, (cx_, cy_, ln) in enumerate(((120, int(horizon * 0.55), 46), (175, int(horizon * 0.72), 64), (40, int(horizon * 0.62), 38))):
+        c = Pix(ln + 4, 3)
+        c.rect(2, 0, ln - 6, 1, "#7a4f9a")
+        c.rect(0, 1, ln, 1, "#5e4392")
+        c.rect(4, 2, ln - 12, 1, "#4c3c86")
+        s.add(f'<g class="a cloud" style="animation-delay:-{i*7}s;animation-duration:{22+i*6}s">{c.svg(P, x0+cx_*P, y0+cy_*P)}</g>')
+
+    # sun glints on the water
+    s.css.add("@keyframes glint{0%,100%{opacity:.35}50%{opacity:1}}.glint{animation:glint 2.2s steps(3) infinite}")
+    for (rx_, ry_, seg, col) in refl:
+        s.add(f'<rect class="a glint" style="animation-delay:-{(rx_*7 % 22)/10:.1f}s" x="{x0+rx_*P}" y="{y0+ry_*P}" '
+              f'width="{seg*P}" height="{P}" fill="{col}"/>')
+
+    # lights: tower beacon, pad lamps
     s.css.add("@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:.1}}.blink{animation:blink 1.2s steps(1) infinite}")
-    s.add(f'<rect class="a blink" x="{x0+(tx+1)*P}" y="{y0+(pad-23)*P}" width="{2*P}" height="{P}" fill="{PX["red"]}"/>')
+    s.add(f'<rect class="a blink" x="{x0+(tx+1)*P}" y="{y0+(pad-42)*P}" width="{3*P}" height="{2*P}" fill="#f85149"/>')
+    for i, lx in enumerate((tx - 3, tx + 22, hx + 16)):
+        s.add(f'<rect class="a blink" style="animation-delay:-{i*0.4:.1f}s" x="{x0+lx*P}" y="{y0+(pad-2)*P}" width="{P}" height="{P}" fill="#e3b341"/>')
+
     # shooting star now and then
-    s.css.add("@keyframes shoot{0%{transform:translate(0,0);opacity:0}2%{opacity:1}10%{transform:translate(-240px,120px);opacity:0}100%{opacity:0}}"
-              ".shoot{opacity:0;animation:shoot 11s steps(24) infinite 3s}")
-    sx, sy = x0 + int(gw * 0.55) * P, y0 + 3 * P
-    s.add(f'<g class="a shoot">' + "".join(
-        f'<rect x="{sx+i*P}" y="{sy-i*P//2}" width="{P}" height="{P}" fill="{mix(PX["white"], PX["void"], i/5)}"/>' for i in range(5)) + "</g>")
-    # the rocket: ignites, its flame swings like a gimballed motor, climbs, gone, again
-    rx = x0 + (tx + 5) * P
-    ry = y0 + (pad - len(ROCKET)) * P
-    T = 9
+    s.css.add("@keyframes shoot{0%{transform:translate(0,0);opacity:0}2%{opacity:1}9%{transform:translate(-220px,90px);opacity:0}100%{opacity:0}}"
+              ".shoot{opacity:0;animation:shoot 12s linear infinite 4s}")
+    ssx, ssy = x0 + int(gw * 0.6) * P, y0 + 3 * P
+    s.add('<g class="a shoot">' + "".join(
+        f'<rect x="{ssx+i*P}" y="{ssy-i*P//2}" width="{P}" height="{P}" fill="{mix("#f0f6fc", DUSK[1], i/6)}"/>' for i in range(6)) + "</g>")
+
+    # the rocket: ignition, smoke, a smooth climb that speeds up, a gentle gimbal sway
+    T = 11
+    rh = len(ROCKET_L)
+    rx = x0 + (tx + 8) * P
+    ry = y0 + (pad - rh) * P
+    climb = H + rh * P + 60
     s.css.add(
-        f"@keyframes lift{{0%,22%{{transform:translateY(0);opacity:1}}"
-        f"45%{{transform:translateY(-40px)}}62%{{transform:translateY(-130px)}}"
-        f"80%{{transform:translateY(-{H+20}px);opacity:1}}80.5%,100%{{transform:translateY(-{H+20}px);opacity:0}}}}"
-        f".lift{{animation:lift {T}s steps(90) infinite}}"
-        f"@keyframes ign{{0%,9%{{opacity:0}}10%,80%{{opacity:1}}81%,100%{{opacity:0}}}}.ign{{animation:ign {T}s steps(1) infinite}}"
+        f"@keyframes lift{{0%,24%{{transform:translateY(0);opacity:1}}78%{{transform:translateY(-{climb}px);opacity:1}}"
+        f"78.5%,100%{{transform:translateY(-{climb}px);opacity:0}}}}"
+        f".lift{{animation:lift {T}s cubic-bezier(.55,0,.85,.35) infinite}}"
+        "@keyframes sway{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}.sway{animation:sway 1.4s ease-in-out infinite}"
+        f"@keyframes ign{{0%,11%{{opacity:0}}12%,78%{{opacity:1}}79%,100%{{opacity:0}}}}.ign{{animation:ign {T}s steps(1) infinite}}"
         "@keyframes fA{0%,32%{opacity:1}33%,100%{opacity:0}}@keyframes fB{0%,32%{opacity:0}33%,65%{opacity:1}66%,100%{opacity:0}}"
         "@keyframes fC{0%,65%{opacity:0}66%,100%{opacity:1}}"
-        ".fA{animation:fA .36s steps(1) infinite}.fB{animation:fB .36s steps(1) infinite}.fC{animation:fC .36s steps(1) infinite}"
-        f"@keyframes puff{{0%,10%{{opacity:0}}12%,30%{{opacity:1}}40%,100%{{opacity:0}}}}.puff{{animation:puff {T}s steps(1) infinite}}"
-        f"@keyframes trail{{0%,24%{{opacity:0}}28%,80%{{opacity:1}}81%,100%{{opacity:0}}}}.trail{{animation:trail {T}s steps(1) infinite}}")
-    flames = "".join(f'<g class="a f{k}">{sprite_svg(FLAME[i], FLAME_MAP, P, rx, ry + len(ROCKET)*P)}</g>' for i, k in enumerate("ABC"))
-    trail = "".join(f'<rect x="{rx+3*P}" y="{ry+(len(ROCKET)+5+i)*P}" width="{P}" height="{P}" '
-                    f'fill="{mix(PX["grey2"], PX["void"], i/14)}"/>' for i in range(0, 14, 1 if True else 2))
-    s.add(f'<g class="a lift">{sprite_svg(ROCKET, ROCKET_MAP, P, rx, ry)}'
-          f'<g class="a ign">{flames}</g><g class="a trail">{trail}</g></g>')
-    puff = Pix(17, 3)
-    for i, c in enumerate([".gg..ggg...gg..g.", "ggggggggggggggggg", ".g.ggg...ggg.g..."]):
-        for j, ch in enumerate(c):
-            if ch == "g":
-                puff.set(j, i, PX["grey3"] if i else PX["steel"])
-    s.add(f'<g class="a puff">{puff.svg(P, rx - 5*P, y0 + (pad-2)*P)}</g>')
+        ".fA{animation:fA .3s steps(1) infinite}.fB{animation:fB .3s steps(1) infinite}.fC{animation:fC .3s steps(1) infinite}"
+        f"@keyframes glow{{0%,11%{{opacity:0}}14%,40%{{opacity:.55}}60%,100%{{opacity:0}}}}.glow{{animation:glow {T}s ease-in-out infinite}}"
+        f"@keyframes puff{{0%,12%{{opacity:0;transform:scale(.4)}}20%{{opacity:.95}}55%{{opacity:.6;transform:scale(1.25)}}75%,100%{{opacity:0;transform:scale(1.5)}}}}"
+        f".puff{{animation:puff {T}s ease-out infinite}}"
+        f"@keyframes trail{{0%,27%{{opacity:0}}31%,77%{{opacity:1}}78%,100%{{opacity:0}}}}.trail{{animation:trail {T}s linear infinite}}")
+    # pad glow under the engine
+    gl = Pix(30, 3)
+    gl.rect(4, 0, 22, 1, "#f0883e"); gl.rect(0, 1, 30, 1, "#bd561d"); gl.rect(6, 2, 18, 1, "#7a3412")
+    s.add(f'<g class="a glow">{gl.svg(P, rx - 11*P, y0 + (pad - 1)*P)}</g>')
+    # smoke clouds billowing out from the pad
+    for i, (dx, dy, w_, h_) in enumerate(((-12, -3, 12, 5), (8, -3, 12, 5), (-4, -5, 14, 6))):
+        sm = Pix(w_, h_)
+        for yy in range(h_):
+            inset = abs(yy - h_ // 2)
+            sm.rect(inset, yy, w_ - 2 * inset, 1, "#6e7681" if yy < h_ // 2 else "#484f58")
+        ox, oy = rx + dx * P, y0 + (pad + dy) * P
+        s.add(f'<g class="a puff" style="transform-origin:{ox + w_*P/2:.0f}px {oy + h_*P:.0f}px;animation-delay:{i*0.15:.2f}s">{sm.svg(P, ox, oy)}</g>')
+    flames = "".join(f'<g class="a f{k}">{sprite_svg(FLAME_L[i], FLAME_L_MAP, P, rx, ry + rh*P)}</g>' for i, k in enumerate("ABC"))
+    trail = "".join(f'<rect x="{rx+(4 + (1 if i % 5 == 2 else 0))*P}" y="{ry+(rh+6+i)*P}" width="{P}" height="{P}" '
+                    f'fill="{mix("#8b949e", DUSK[3], i/22)}"/>' for i in range(22))
+    s.add(f'<g class="a lift"><g class="a sway">{sprite_svg(ROCKET_L, ROCKET_L_MAP, P, rx, ry)}'
+          f'<g class="a ign">{flames}</g><g class="a trail">{trail}</g></g></g>')
     s.add("</g>")
 
 
@@ -803,12 +1007,11 @@ def hero(cfg):
     bw, bh = ascii_scanner(s, cfg, 40, y0)
     x = 40 + bw + 40
     s.text(x, y0 + 22, h["eyebrow"], "mono", 12, 500, fill=C["muted"], ls=2.2, upper=True)
-    size = 52
-    while fnt("display", 700).width(h["name_line"].replace("*", ""), size, -0.02 * size) > W - x - 40:
-        size -= 1
-    spans = "".join(f'<tspan fill="{C["accent"] if it else C["ink"]}">{escape(t)}</tspan>' for t, it in segments(h["name_line"]))
-    s.used.add(("display", 700, "normal"))
-    s.add(f'<text x="{x}" y="{y0 + 110}" class="d" font-size="{size}" font-weight="700" letter-spacing="{-0.02*size:.2f}">{spans}</text>')
+    # the name, drawn as pixels in a classic Mac system-font style, with a 1px retro shadow
+    NP = 3
+    while pixel_text_width(h["name_line"], NP + 1) <= W - x - 40:
+        NP += 1
+    pixel_text(s, x, y0 + 110, h["name_line"], NP, [(C["ink"], "#30363d"), (C["accent"], "#1f3a66")])
     s.add(f'<line x1="{x}" x2="{W-40}" y1="{y0 + 140}" y2="{y0 + 140}" stroke="{C["edge"]}"/>')
     typer(s, x, y0 + 184, h["prompt"], h["typing"])
     s.text(x, y0 + bh - 12, h["meta"], "mono", 10.5, fill=C["faint"], ls=1.4, upper=True)

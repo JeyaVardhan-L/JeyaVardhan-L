@@ -12,7 +12,7 @@ Never edit `README.md` or `assets/` by hand. The build rewrites them.
 
 ## What you can change
 
-- **Hero:** `name_line` (set in Mona Sans; put `*stars*` around the word shown in blue), `typing` (the phrases typed after `$ now building`) and `meta`. There is no tagline on purpose; add one to `meta` when you want it.
+- **Hero:** `name_line` (drawn as pixels in a classic Mac system-font style from the `GLYPHS` table in `build/build.py`; put `*stars*` around the word shown in blue. A new letter needs a glyph added there), `typing` (the phrases typed after `$ now building`) and `meta`. There is no tagline on purpose; add one to `meta` when you want it.
 - **Projects:** two cards side by side, each with a name, repo, blurb and two tags. `more.items` are the chips in the "Also" row, which links to all your repositories.
 - **Scenes:** the hero and the two section strips are pixel art drawn in code in `build/build.py`: `launch` (TVC rocket) in the hero, `pcb` (a circuit board with signals running between an STM32, an IMU and a radio) over Projects, and `skyline` (night city and a drone) over the commit city. `lidar` and `batcave` are also there if you want to swap one in. Pick them with `hero.scene` and `strips`. Each one is plain SVG squares, so it stays sharp at any size.
 - **Avatar:** `avatar.png` is your GitHub picture. `crop` (in pixels) picks the part that becomes ASCII art.
