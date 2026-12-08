@@ -489,9 +489,9 @@ def pixel_text_width(text, P):
     return w - 2 * P
 
 
-# --- the launch: a dusk sky over water, a launch complex, a rocket that climbs smoothly ---
+# --- the launch: a blue-hour sky over water, a moon, a launch complex, a rocket that climbs smoothly ---
 
-DUSK = ["#0d1117", "#0f1a2e", "#13223f", "#182b52", "#1f3264", "#2b3577", "#3d3784", "#553a8a", "#6e3d89", "#874385"]
+DUSK = ["#0d1117", "#0e1828", "#102033", "#12283f", "#14304b", "#173957", "#1a4264", "#1e4c72", "#23578a", "#2a64a0"]   # blue hour, GitHub navy to a soft horizon
 
 ROCKET_L = [
     "....w....",
@@ -542,17 +542,19 @@ def launch_scene(s, x0, y0, W, H, P=4):
             j = i + 1 if (i + 1 < len(DUSK) and frac > 0.62 and BAYER[y % 4, x % 4] < (frac - 0.62) / 0.38) else i
             p.set(x, y, DUSK[j])
 
-    # the sun, low and striped, half sunk into the water
-    sx, sy, sr = int(gw * 0.76), horizon - 2, 17
+    # a pale full moon, up in the sky, with a few craters
+    sx, sy, sr = int(gw * 0.76), int(horizon * 0.40), 10
+    craters = {(sx - 3, sy - 2), (sx - 2, sy - 2), (sx - 3, sy - 1), (sx + 3, sy + 3), (sx + 4, sy + 3),
+               (sx + 2, sy - 5), (sx - 5, sy + 4), (sx + 6, sy - 1)}
 
-    def sun(x, y):
-        if y > sy - 9 and (y - (sy - 9)) % 4 in (0,) and y > sy - 9:
-            return None
-        t = (y - (sy - sr)) / sr
-        stops = ["#ffd27a", "#ffa657", "#f778ba", "#bc8cff"]
-        k = max(0.0, min(0.999, t)) * (len(stops) - 1)
-        return mix(stops[int(k)], stops[int(k) + 1], k - int(k))
-    disc(p, sx, sy, sr, lambda x, y: sun(x, y) if y < horizon else None)
+    def moon(x, y):
+        if (x, y) in craters:
+            return "#a5c8f0"
+        t = ((x - sx) + (y - sy)) / (2 * sr) + 0.5      # lit from the top left
+        return mix("#f0f6fc", "#bcd6f5", max(0.0, min(1.0, t)))
+    for (gx_, gy_) in ((sx, sy),):                       # a faint halo around it
+        disc(p, gx_, gy_, sr + 3, lambda x, y: mix(p.get(x, y) or DUSK[3], "#3a6ea8", 0.35))
+    disc(p, sx, sy, sr, moon)
 
     # far mountains, with a lit rim on the sun side
     rnd = np.random.default_rng(6)
@@ -564,11 +566,9 @@ def launch_scene(s, x0, y0, W, H, P=4):
         ridge.append(h_)
     ridge = [int(round(np.mean(ridge[max(0, i - 2):i + 3]))) for i in range(gw)]
     for x in range(gw):
-        if abs(x - sx) < sr + 6:       # keep the sun clear
-            continue
         for y in range(ridge[x], horizon):
-            p.set(x, y, "#262a63")
-        p.set(x, ridge[x], "#4a4a9e" if x > 0 and ridge[x] <= ridge[x - 1] else "#36398a")
+            p.set(x, y, "#16273d")
+        p.set(x, ridge[x], "#3b5d86" if x > 0 and ridge[x] <= ridge[x - 1] else "#26415f")
     # nearer hills on the left, behind the launch site
     for x in range(gw):
         t = 1 - x / (gw * 0.45)
@@ -576,20 +576,20 @@ def launch_scene(s, x0, y0, W, H, P=4):
             continue
         top = int(horizon - 2 - 7 * t ** 1.4 + np.sin(x / 5) * 1)
         for y in range(top, horizon):
-            p.set(x, y, "#1b1f4d")
-        p.set(x, top, "#2e3478")
+            p.set(x, y, "#111d2e")
+        p.set(x, top, "#203651")
 
     # water, with the sun's reflection broken into lines
     for y in range(horizon, shore):
         for x in range(gw):
-            p.set(x, y, "#1a2150" if (y - horizon) % 3 else "#222a60")
-    refl = []                          # the sun's reflection: tidy lines that shrink with depth
+            p.set(x, y, "#0f1b2c" if (y - horizon) % 3 else "#142439")
+    refl = []                          # the moon's reflection: tidy lines that shrink with depth
     rows = shore - horizon
     for k, y in enumerate(range(horizon, shore)):
         if k % 2:
             continue
-        half = int(sr * 0.85 * (1 - k / (rows + 1)))
-        col = "#ffa657" if k < 2 else ("#f778ba" if k < 5 else "#bc8cff")
+        half = int((sr + 2) * 0.75 * (1 - k / (rows + 1)))
+        col = "#f0f6fc" if k < 2 else ("#cae8ff" if k < 5 else "#79c0ff")
         gap = 2 + k // 2
         refl.append((sx - half, y, half - gap, col))
         refl.append((sx + gap, y, half - gap, col))
@@ -599,8 +599,8 @@ def launch_scene(s, x0, y0, W, H, P=4):
     # ground: dark shore that sinks into the page
     for x in range(gw):
         for y in range(shore, gh):
-            p.set(x, y, "#11152e")
-        p.set(x, shore, "#1f2552")
+            p.set(x, y, "#0d1522")
+        p.set(x, shore, "#1b2a40")
     for y in range(shore + 4, gh):
         for x in range(gw):
             if (y - shore - 4) / (gh - shore - 4) > BAYER[y % 4, x % 4] + 0.1:
@@ -609,26 +609,26 @@ def launch_scene(s, x0, y0, W, H, P=4):
     # launch complex: tower with lattice, gantry arm, pad, hangar, water tower
     tx, pad = 34, shore
     for y in range(pad - 40, pad):
-        p.set(tx, y, "#3d4466"); p.set(tx + 4, y, "#3d4466")
+        p.set(tx, y, "#3a4a60"); p.set(tx + 4, y, "#3a4a60")
         if y % 4 == 0:
-            p.rect(tx, y, 5, 1, "#3d4466")
+            p.rect(tx, y, 5, 1, "#3a4a60")
         else:
-            p.set(tx + 1 + (y % 4) - 1, y, "#2a3050")
-    p.rect(tx + 5, pad - 33, 7, 1, "#3d4466")      # gantry arm
-    p.rect(tx + 5, pad - 21, 7, 1, "#3d4466")
-    p.rect(tx - 3, pad, 26, 2, "#2a3050")            # pad
-    p.rect(tx + 6, pad - 1, 12, 1, "#3d4466")
+            p.set(tx + 1 + (y % 4) - 1, y, "#253244")
+    p.rect(tx + 5, pad - 33, 7, 1, "#3a4a60")      # gantry arm
+    p.rect(tx + 5, pad - 21, 7, 1, "#3a4a60")
+    p.rect(tx - 3, pad, 26, 2, "#253244")            # pad
+    p.rect(tx + 6, pad - 1, 12, 1, "#3a4a60")
     hx = 62                                           # hangar with lit windows
-    p.rect(hx, pad - 9, 16, 9, "#1f2440")
-    p.rect(hx, pad - 10, 16, 1, "#2e3560")
+    p.rect(hx, pad - 9, 16, 9, "#18222f")
+    p.rect(hx, pad - 10, 16, 1, "#2a3a50")
     for i in range(hx + 2, hx + 14, 3):
         p.set(i, pad - 6, "#e3b341")
-    p.rect(hx + 5, pad - 4, 5, 4, "#151a33")
+    p.rect(hx + 5, pad - 4, 5, 4, "#111924")
     wx = 18                                           # water tower
-    p.rect(wx, pad - 14, 6, 4, "#2a3050")
-    p.set(wx + 1, pad - 10, "#2a3050"); p.set(wx + 4, pad - 10, "#2a3050")
+    p.rect(wx, pad - 14, 6, 4, "#253244")
+    p.set(wx + 1, pad - 10, "#253244"); p.set(wx + 4, pad - 10, "#253244")
     for y in range(pad - 10, pad):
-        p.set(wx + 1, y, "#2a3050"); p.set(wx + 4, y, "#2a3050")
+        p.set(wx + 1, y, "#253244"); p.set(wx + 4, y, "#253244")
 
     star_svg = stars(s, p, P, x0, y0, 70, int(horizon * 0.5), seed=4, twinkle=0.35)
     p.fade(l=0.03, r=0.03)
@@ -646,9 +646,9 @@ def launch_scene(s, x0, y0, W, H, P=4):
               ".cloud{animation:cloud 24s ease-in-out infinite alternate}")
     for i, (cx_, cy_, ln) in enumerate(((120, int(horizon * 0.55), 46), (175, int(horizon * 0.72), 64), (40, int(horizon * 0.62), 38))):
         c = Pix(ln + 4, 3)
-        c.rect(2, 0, ln - 6, 1, "#7a4f9a")
-        c.rect(0, 1, ln, 1, "#5e4392")
-        c.rect(4, 2, ln - 12, 1, "#4c3c86")
+        c.rect(2, 0, ln - 6, 1, "#3d5f8a")
+        c.rect(0, 1, ln, 1, "#2c4a6f")
+        c.rect(4, 2, ln - 12, 1, "#22395a")
         s.add(f'<g class="a cloud" style="animation-delay:-{i*7}s;animation-duration:{22+i*6}s">{c.svg(P, x0+cx_*P, y0+cy_*P)}</g>')
 
     # sun glints on the water
@@ -670,7 +670,7 @@ def launch_scene(s, x0, y0, W, H, P=4):
     s.add('<g class="a shoot">' + "".join(
         f'<rect x="{ssx+i*P}" y="{ssy-i*P//2}" width="{P}" height="{P}" fill="{mix("#f0f6fc", DUSK[1], i/6)}"/>' for i in range(6)) + "</g>")
 
-    # the rocket: ignition, smoke, a smooth climb that speeds up, a gentle gimbal sway
+    # the rocket: ignition, smoke, a smooth straight climb that speeds up
     T = 11
     rh = len(ROCKET_L)
     rx = x0 + (tx + 8) * P
@@ -680,7 +680,6 @@ def launch_scene(s, x0, y0, W, H, P=4):
         f"@keyframes lift{{0%,24%{{transform:translateY(0);opacity:1}}78%{{transform:translateY(-{climb}px);opacity:1}}"
         f"78.5%,100%{{transform:translateY(-{climb}px);opacity:0}}}}"
         f".lift{{animation:lift {T}s cubic-bezier(.55,0,.85,.35) infinite}}"
-        "@keyframes sway{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}.sway{animation:sway 1.4s ease-in-out infinite}"
         f"@keyframes ign{{0%,11%{{opacity:0}}12%,78%{{opacity:1}}79%,100%{{opacity:0}}}}.ign{{animation:ign {T}s steps(1) infinite}}"
         "@keyframes fA{0%,32%{opacity:1}33%,100%{opacity:0}}@keyframes fB{0%,32%{opacity:0}33%,65%{opacity:1}66%,100%{opacity:0}}"
         "@keyframes fC{0%,65%{opacity:0}66%,100%{opacity:1}}"
@@ -704,7 +703,7 @@ def launch_scene(s, x0, y0, W, H, P=4):
     flames = "".join(f'<g class="a f{k}">{sprite_svg(FLAME_L[i], FLAME_L_MAP, P, rx, ry + rh*P)}</g>' for i, k in enumerate("ABC"))
     trail = "".join(f'<rect x="{rx+(4 + (1 if i % 5 == 2 else 0))*P}" y="{ry+(rh+6+i)*P}" width="{P}" height="{P}" '
                     f'fill="{mix("#8b949e", DUSK[3], i/22)}"/>' for i in range(22))
-    s.add(f'<g class="a lift"><g class="a sway">{sprite_svg(ROCKET_L, ROCKET_L_MAP, P, rx, ry)}'
+    s.add(f'<g class="a lift"><g>{sprite_svg(ROCKET_L, ROCKET_L_MAP, P, rx, ry)}'
           f'<g class="a ign">{flames}</g><g class="a trail">{trail}</g></g></g>')
     s.add("</g>")
 
