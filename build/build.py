@@ -34,12 +34,12 @@ FONT_FILES = {
     ("serif", 500, "italic"): "SourceSerif4-MediumItalic.ttf",
     ("mono", 400, "normal"): "JetBrainsMono-Regular.ttf",
     ("mono", 500, "normal"): "JetBrainsMono-Medium.ttf",
-    ("display", 700, "normal"): "MonaSans-SemiExpandedBold.ttf",   # GitHub's own typeface, for the name
+    ("display", 700, "normal"): "SpaceGrotesk-Bold.ttf",   # the name
 }
 FAMILY = {
     "serif": "FSerif, 'Source Serif 4', Georgia, serif",
     "mono": "FMono, 'JetBrains Mono', Consolas, monospace",
-    "display": "FDisplay, 'Mona Sans', 'Segoe UI', sans-serif",
+    "display": "FDisplay, 'Space Grotesk', 'Segoe UI', sans-serif",
 }
 CHARSET = "".join(chr(c) for c in range(0x20, 0x7F)) + "·→←—–’‘“”…•°×é"
 
@@ -1006,11 +1006,13 @@ def hero(cfg):
     bw, bh = ascii_scanner(s, cfg, 40, y0)
     x = 40 + bw + 40
     s.text(x, y0 + 22, h["eyebrow"], "mono", 12, 500, fill=C["muted"], ls=2.2, upper=True)
-    # the name, drawn as pixels in a classic Mac system-font style, with a 1px retro shadow
-    NP = 3
-    while pixel_text_width(h["name_line"], NP + 1) <= W - x - 40:
-        NP += 1
-    pixel_text(s, x, y0 + 110, h["name_line"], NP, [(C["ink"], "#30363d"), (C["accent"], "#1f3a66")])
+    # the name, in Space Grotesk Bold
+    size = 58
+    while fnt("display", 700).width(h["name_line"].replace("*", ""), size, -0.02 * size) > W - x - 40:
+        size -= 1
+    spans = "".join(f'<tspan fill="{C["accent"] if it else C["ink"]}">{escape(t)}</tspan>' for t, it in segments(h["name_line"]))
+    s.used.add(("display", 700, "normal"))
+    s.add(f'<text x="{x}" y="{y0 + 112}" class="d" font-size="{size}" font-weight="700" letter-spacing="{-0.02*size:.2f}">{spans}</text>')
     s.add(f'<line x1="{x}" x2="{W-40}" y1="{y0 + 140}" y2="{y0 + 140}" stroke="{C["edge"]}"/>')
     typer(s, x, y0 + 184, h["prompt"], h["typing"])
     s.text(x, y0 + bh - 12, h["meta"], "mono", 10.5, fill=C["faint"], ls=1.4, upper=True)
