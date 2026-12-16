@@ -1566,7 +1566,167 @@ def dishes_scene(s, x0, y0, W, H, P=5):
     s.add("</g>")
 
 
-SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene, "terminal": terminal_scene, "scope": scope_scene, "keys": keys_scene, "drone": drone_scene, "orbit": orbit_scene, "racks": racks_scene, "orbit2": orbit2_scene, "cave_racks": cave_racks_scene, "workbench": workbench_scene, "radar": radar_scene, "rover_night": rover_night_scene, "observatory": observatory_scene, "dishes": dishes_scene}
+CALM = ("@keyframes calm{0%,70%,100%{opacity:1}80%,90%{opacity:.25}}.calm{animation:calm 4.5s ease-in-out infinite}")
+
+
+def _calm_leds(s, x0, y0, P, leds, rnd):
+    s.css.add(CALM)
+    for (lx, ly, c) in leds:
+        s.add(f'<rect class="a calm" style="animation-delay:-{rnd.random()*4.5:.1f}s;animation-duration:{4+rnd.random()*3:.1f}s" '
+              f'x="{x0+lx*P}" y="{y0+ly*P}" width="{P}" height="{P}" fill="{c}"/>')
+
+
+def _rack(p, rx, top, bottom, rnd, leds, blink_share=0.05, rw=7):
+    p.rect(rx, top, rw, bottom - top, "#161b22")
+    p.rect(rx, top, rw, 1, PX["steel"])
+    for u in range(top + 2, bottom - 1, 2):
+        p.rect(rx + 1, u, rw - 2, 1, "#0d1117")
+        for k in range(rx + 1, rx + rw - 1, 2):
+            if rnd.random() < 0.55:
+                c = PX["green"] if rnd.random() < 0.75 else PX["blue"]
+                if rnd.random() < blink_share:
+                    leds.append((k, u, c))
+                else:
+                    p.set(k, u, mix(c, "#0d1117", 0.45))
+
+
+def servers_room_scene(s, x0, y0, W, H, P=5):
+    """Server racks in a dark room. Still, apart from a few LEDs that blink slowly."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(["void", "night1", "night1", "night2", "night2", "night3"], 0, gh)
+    floor = gh - 3
+    p.rect(0, floor, gw, 3, PX["hill2"]); p.rect(0, floor, gw, 1, "#1a2433")
+    rnd, leds = np.random.default_rng(12), []
+    rx = int(gw * 0.3)
+    while rx < gw - 8:
+        _rack(p, rx, 5, floor, rnd, leds)
+        rx += 7 + int(rnd.integers(3, 6))
+    p.fade(l=0.25, r=0.1, t=0.0, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    _calm_leds(s, x0, y0, P, leds, rnd)
+    s.add("</g>")
+
+
+def datacenter_scene(s, x0, y0, W, H, P=5):
+    """A low data centre under the night sky: cooling units on the roof, a few lit windows, one slow beacon."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    ground = gh - 2
+    p.rect(0, ground, gw, 2, PX["hill2"])
+    bx, bw, bt = int(gw * 0.34), int(gw * 0.56), ground - 9
+    p.rect(bx, bt, bw, ground - bt, "#151b24")
+    p.rect(bx, bt, bw, 1, "#22364f")
+    rnd, leds = np.random.default_rng(5), []
+    for k in range(bx + 4, bx + bw - 6, 9):            # rooftop cooling units
+        p.rect(k, bt - 2, 6, 2, "#1d2633")
+        p.set(k + 1, bt - 2, "#2a3646"); p.set(k + 4, bt - 2, "#2a3646")
+    for wy in (bt + 3, bt + 6):                         # a band of windows, mostly dark
+        for wx in range(bx + 2, bx + bw - 2, 3):
+            if rnd.random() < 0.35:
+                c = PX["blue"] if rnd.random() < 0.6 else PX["green"]
+                if rnd.random() < 0.06:
+                    leds.append((wx, wy, c))
+                else:
+                    p.set(wx, wy, mix(c, "#151b24", 0.5))
+    p.rect(bx + bw - 3, bt - 6, 1, 4, PX["steel"])      # mast
+    star_svg = stars(s, p, P, x0, y0, 16, 8, seed=31, twinkle=0.0, xmin=int(gw * 0.22))
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    _calm_leds(s, x0, y0, P, leds + [(bx + bw - 3, bt - 7, PX["red"])], rnd)
+    s.add("</g>")
+
+
+def rack_close_scene(s, x0, y0, W, H, P=5):
+    """Close on a single long rack run: faceplates, cable bundle, LEDs mostly steady."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(["void", "night1", "night1", "night2", "night2", "night2"], 0, gh)
+    rnd, leds = np.random.default_rng(21), []
+    x = int(gw * 0.27)
+    while x < gw - 2:                                   # one long rack run, units edge to edge
+        _rack(p, x, 1, gh - 1, rnd, leds, blink_share=0.03, rw=12)
+        p.rect(x + 11, 1, 1, gh - 2, "#0b0f15")
+        x += 12
+    for y in range(3, gh - 2, 4):                       # cable bundle along the left edge of the run
+        p.set(int(gw * 0.27) - 1, y, PX["blue3"])
+    p.fade(l=0.25, r=0.06, t=0.0, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    _calm_leds(s, x0, y0, P, leds, rnd)
+    s.add("</g>")
+
+
+def _planet(p, gw, gh, pcx, pcy, pr, rnd, lights):
+    for y in range(gh):
+        for x in range(gw):
+            d = ((x - pcx) ** 2 + (y - pcy) ** 2) ** 0.5
+            if d <= pr:
+                p.set(x, y, "#0e1a2a" if d < pr - 2 else "#163a6e")
+                if lights is not None and d < pr - 3 and rnd.random() < 0.04:
+                    p.set(x, y, mix(PX["yellow"], "#0e1a2a", 0.55))
+            elif d <= pr + 1.5:
+                p.set(x, y, PX["blue2"])
+            elif d <= pr + 3:
+                p.set(x, y, mix(PX["blue3"], p.get(x, y) or PX["void"], 0.4))
+
+
+SAT = ["bb.w.bb", "bbwwwbb", "bb.w.bb"]
+
+
+def sat_drift_scene(s, x0, y0, W, H, P=5):
+    """A satellite drifts very slowly over the curve of a planet; nothing else moves."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    rnd = np.random.default_rng(8)
+    _planet(p, gw, gh, gw * 0.6, gh + 120, 128, rnd, lights=True)
+    star_svg = stars(s, p, P, x0, y0, 26, gh - 6, seed=31, twinkle=0.0, xmin=int(gw * 0.22))
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    s.css.add(f"@keyframes drift2{{from{{transform:translateX(0)}}to{{transform:translateX({int(gw*0.25)*P}px)}}}}"
+              f".drift2{{animation:drift2 40s steps({int(gw*0.25)}) infinite alternate}}")
+    sx, sy = x0 + int(gw * 0.42) * P, y0 + 3 * P
+    s.add(f'<g class="a drift2">{sprite_svg(SAT, {"b": "blue", "w": "white"}, P, sx, sy)}</g>')
+    s.add("</g>")
+
+
+def sat_hold_scene(s, x0, y0, W, H, P=5):
+    """A satellite holds station above the horizon. Only its small light blinks, slowly."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    rnd = np.random.default_rng(3)
+    _planet(p, gw, gh, gw * 0.5, gh + 200, 205, rnd, lights=None)
+    big = ["bbb..w..bbb", "bbbbwwwbbbb", "bbb..w..bbb"]
+    sx, sy = int(gw * 0.64), 4
+    p.sprite(sx, sy, big, {"b": "blue", "w": "white"})
+    star_svg = stars(s, p, P, x0, y0, 22, gh - 7, seed=31, twinkle=0.0, xmin=int(gw * 0.22))
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    _calm_leds(s, x0, y0, P, [(sx + 5, sy - 1, PX["green"])], rnd)
+    s.add("</g>")
+
+
+def sat_station_scene(s, x0, y0, W, H, P=5):
+    """A ground dish on a quiet plain points up at a satellite that crosses the sky very slowly."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    hills(p, gh - 3, 2, 0.05, 1.0, PX["hill2"], PX["blue3"])
+    dx, dy = int(gw * 0.36), gh - 9
+    p.rect(dx, dy, 1, 6, PX["steel"]); p.rect(dx - 2, dy + 5, 5, 1, PX["steel"])
+    p.sprite(dx - 3, dy - 3, ["w.....w", ".w...w.", "..www.."], {"w": "grey"})
+    star_svg = stars(s, p, P, x0, y0, 24, gh - 9, seed=31, twinkle=0.0, xmin=int(gw * 0.22))
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    s.css.add(f"@keyframes cross{{from{{transform:translateX(0)}}to{{transform:translateX({int(gw*0.4)*P}px)}}}}"
+              f".cross{{animation:cross 50s steps({int(gw*0.4)}) infinite alternate}}")
+    s.add(f'<g class="a cross">{sprite_svg(SAT, {"b": "blue", "w": "white"}, P, x0 + int(gw * 0.48) * P, y0 + 3 * P)}</g>')
+    s.add("</g>")
+
+
+SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene, "terminal": terminal_scene, "scope": scope_scene, "keys": keys_scene, "drone": drone_scene, "orbit": orbit_scene, "racks": racks_scene, "orbit2": orbit2_scene, "cave_racks": cave_racks_scene, "workbench": workbench_scene, "radar": radar_scene, "rover_night": rover_night_scene, "observatory": observatory_scene, "dishes": dishes_scene, "servers_room": servers_room_scene, "datacenter": datacenter_scene, "rack_close": rack_close_scene, "sat_drift": sat_drift_scene, "sat_hold": sat_hold_scene, "sat_station": sat_station_scene}
 
 
 import numpy as np

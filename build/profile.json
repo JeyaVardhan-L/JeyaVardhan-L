@@ -15,7 +15,7 @@
     "scene": "launch",
     "name_grid": "JEY"
   },
-  "strips": ["orbit2", "skyline"],
+  "strips": ["datacenter", "skyline"],
   "stack": [
     { "label": "C", "icon": "c", "color": "#a8b9cc" },
     { "label": "C++", "icon": "cplusplus", "color": "#6295cb" },
