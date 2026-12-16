@@ -12,10 +12,9 @@ Never edit `README.md` or `assets/` by hand. The build rewrites them.
 
 ## What you can change
 
-- **Hero:** `name_line` (set in Space Grotesk Bold; put `*stars*` around the word shown in blue), `typing` (the phrases typed after `$ now building`) and `meta`. There is no tagline on purpose; add one to `meta` when you want it.
+- **Hero:** under the banner, your avatar redrawn as a 40×40 grid of contribution squares (`avatar.square_crop` picks the area, in pixels) and `name_grid`, a name spelled in block letters inside a contribution grid. It starts as random activity, then the letters light up. Letters come from the `BLOCK` table in `build/build.py` (J, E, Y for now; add a 5×7 pattern for any new letter). `typing` is the phrases after `$ now building`, and `meta` is the small line under it.
 - **Projects:** two cards side by side, each with a name, repo, blurb and two tags. `more.items` are the chips in the "Also" row, which links to all your repositories.
 - **Scenes:** the hero and the two section strips are pixel art drawn in code in `build/build.py`: `launch` (TVC rocket under a blue-hour sky and full moon) in the hero, `pcb` (a circuit board with signals running between an STM32, an IMU and a radio) over Projects, and `skyline` (night city and a drone) over the commit city. `lidar` and `batcave` are also there if you want to swap one in. Pick them with `hero.scene` and `strips`. Each one is plain SVG squares, so it stays sharp at any size.
-- **Avatar:** `avatar.png` is your GitHub picture. `crop` (in pixels) picks the part that becomes ASCII art.
 - **Commit city:** built from your public contribution calendar. A GitHub Action rebuilds it every day, and whenever `build/` changes. You can also run it from the Actions tab ("Rebuild commit city").
 - **Toolbox:** a small panel at the very end. Edit `stack` (four groups, each a label and a list). Keep it to things you can talk about.
 - **Colours:** the `C` table at the top of `build/build.py`. Tag colours are `blue`, `green`, `purple`, `orange` and `gray`, taken from GitHub's own palette.

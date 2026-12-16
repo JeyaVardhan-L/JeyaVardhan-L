@@ -4,15 +4,17 @@
   "avatar": {
     "image": "avatar.png",
     "crop": [46, 74, 194, 167],
-    "label": "Scan_01 · avatar"
+    "label": "Scan_01 · avatar",
+    "square_crop": [46, 46, 194, 194]
   },
   "hero": {
     "eyebrow": "Field notes  ·  India",
     "name_line": "Lekkala *Jeyavardhan*",
     "prompt": "$ now building ",
     "typing": ["a Unix shell in C", "a personal cloud server", "a rocket that steers itself", "a LiDAR odometry study"],
-    "meta": "Systems  ·  Embedded  ·  Robotics",
-    "scene": "launch"
+    "meta": "India  ·  Systems  ·  Embedded  ·  Robotics",
+    "scene": "launch",
+    "name_grid": "JEY"
   },
   "strips": ["pcb", "skyline"],
   "projects": [

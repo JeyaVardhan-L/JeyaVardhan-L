@@ -992,30 +992,100 @@ def ascii_scanner(s, cfg, x, y, cols=48, rows=18):
 
 # ---------------------------------------------------------------- hero, strips, projects
 
+# ---------------------------------------------------------------- contribution-square avatar and name
+# Both are made of GitHub contribution squares (rounded 2px, the five contribution greens).
+# The avatar builds square by square, holds, clears and builds again. The name starts as a random
+# contribution graph, then the right squares light up and spell it.
+
+SQ_EMPTY = "#161b22"
+SQ_GREENS = ["#0e4429", "#006d32", "#26a641", "#39d353"]
+
+BLOCK = {   # 5x7 block letters
+    "J": ["..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."],
+    "E": ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+    "Y": ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+}
+
+
+def square_avatar(s, cfg, x, y, n=40, cell=6.4):
+    av = cfg["avatar"]
+    im = Image.open(os.path.join(HERE, "images", av["image"])).convert("L").crop(tuple(av["square_crop"]))
+    g = np.asarray(im.resize((n, n), Image.BOX)) / 255.0
+    g = np.clip(g / max(1e-6, g.max()), 0, 1) ** 0.7          # stretch so the brightest part is full green
+    rnd = np.random.default_rng(23)
+    T = 9.0
+    sq = cell - 1.2
+    s.css.add(f"@keyframes avb{{0%{{opacity:0}}4%{{opacity:1}}78%{{opacity:1}}84%,100%{{opacity:0}}}}"
+              f".avb{{opacity:0;animation:avb {T}s steps(2) infinite}}"
+              "@media (prefers-reduced-motion:reduce){.avb{opacity:1}}")
+    base, lit = [], []
+    for r in range(n):
+        for c in range(n):
+            px, py = x + c * cell, y + r * cell
+            base.append(f'<rect x="{px:.1f}" y="{py:.1f}" width="{sq:.1f}" height="{sq:.1f}" rx="1.2" fill="{SQ_EMPTY}"/>')
+            v = g[r, c]
+            if v < 0.16:
+                continue
+            lvl = min(3, int((v - 0.16) / 0.84 * 4.4))
+            d = rnd.random() * 2.2 + (r / n) * 0.6      # builds roughly top to bottom, a little random
+            lit.append(f'<rect class="a avb" style="animation-delay:{d:.2f}s" x="{px:.1f}" y="{py:.1f}" '
+                       f'width="{sq:.1f}" height="{sq:.1f}" rx="1.2" fill="{SQ_GREENS[lvl]}"/>')
+    s.add(f'<g>{"".join(base)}{"".join(lit)}</g>')
+    return n * cell
+
+
+def square_name(s, text, x, y, cols, rows=9, cell=22):
+    T = 8.0
+    sq = cell - 4
+    rnd = np.random.default_rng(31)
+    on = set()
+    cx = max(1, (cols - (6 * len(text) - 1)) // 2)     # centred in the grid
+    for ch in text:
+        for j, row in enumerate(BLOCK[ch]):
+            for i, b in enumerate(row):
+                if b == "#":
+                    on.add((cx + i, 1 + j))
+        cx += 6
+    s.css.add(f"@keyframes nrnd{{0%{{opacity:0}}6%,30%{{opacity:1}}40%,100%{{opacity:0}}}}"
+              f".nrnd{{opacity:0;animation:nrnd {T}s ease-in-out infinite}}"
+              f"@keyframes nlit{{0%,30%{{opacity:0}}36%,86%{{opacity:1}}92%,100%{{opacity:0}}}}"
+              f".nlit{{opacity:0;animation:nlit {T}s ease-in-out infinite}}"
+              "@media (prefers-reduced-motion:reduce){.nlit{opacity:1}.nrnd{opacity:0}}")
+    base, noise, lit = [], [], []
+    for r in range(rows):
+        for c in range(cols):
+            px, py = x + c * cell, y + r * cell
+            base.append(f'<rect x="{px}" y="{py}" width="{sq}" height="{sq}" rx="2" fill="{SQ_EMPTY}"/>')
+            if rnd.random() < 0.55:          # a random contribution graph to start from
+                lvl = rnd.choice([0, 0, 0, 1, 1, 2, 3])
+                noise.append(f'<rect class="a nrnd" style="animation-delay:{rnd.random()*0.5:.2f}s" x="{px}" y="{py}" '
+                             f'width="{sq}" height="{sq}" rx="2" fill="{SQ_GREENS[lvl]}"/>')
+            if (c, r) in on:                 # then the name lights up, left to right
+                col = SQ_GREENS[3] if rnd.random() < 0.8 else SQ_GREENS[2]
+                lit.append(f'<rect class="a nlit" style="animation-delay:{c*0.04:.2f}s" x="{px}" y="{py}" '
+                           f'width="{sq}" height="{sq}" rx="2" fill="{col}"/>')
+    s.add(f'<g>{"".join(base)}{"".join(noise)}{"".join(lit)}</g>')
+    return rows * cell
+
+
 def hero(cfg):
     h = cfg["hero"]
-    W, H = 1000, 576
-    s = Svg(W, H, f'{cfg["name"]}. ' + " ".join(h["typing"]))
+    W, H = 1000, 590
+    s = Svg(W, H, f'{h["name_grid"]}. ' + " ".join(h["typing"]))
     s.panel()
     s.defs.append(f'<clipPath id="panel"><rect x="1" y="1" width="{W-2}" height="290" rx="12"/></clipPath>')
     s.add('<g clip-path="url(#panel)">')   # the banner stays inside its own frame
     SCENES[h["scene"]](s, 0, 0, W, 290)
     s.add("</g>")
-    # one row under the banner: the ASCII scanner, and the name block lined up with its top and bottom
-    y0 = 306
-    bw, bh = ascii_scanner(s, cfg, 40, y0)
-    x = 40 + bw + 40
-    s.text(x, y0 + 22, h["eyebrow"], "mono", 12, 500, fill=C["muted"], ls=2.2, upper=True)
-    # the name, in Space Grotesk Bold
-    size = 58
-    while fnt("display", 700).width(h["name_line"].replace("*", ""), size, -0.02 * size) > W - x - 40:
-        size -= 1
-    spans = "".join(f'<tspan fill="{C["accent"] if it else C["ink"]}">{escape(t)}</tspan>' for t, it in segments(h["name_line"]))
-    s.used.add(("display", 700, "normal"))
-    s.add(f'<text x="{x}" y="{y0 + 112}" class="d" font-size="{size}" font-weight="700" letter-spacing="{-0.02*size:.2f}">{spans}</text>')
-    s.add(f'<line x1="{x}" x2="{W-40}" y1="{y0 + 140}" y2="{y0 + 140}" stroke="{C["edge"]}"/>')
-    typer(s, x, y0 + 184, h["prompt"], h["typing"])
-    s.text(x, y0 + bh - 12, h["meta"], "mono", 10.5, fill=C["faint"], ls=1.4, upper=True)
+    # one row under the banner: the avatar in contribution squares, and the name beside it
+    y0 = 310
+    side = square_avatar(s, cfg, 40, y0)
+    x = 40 + side + 36
+    cell = 22
+    cols = int((W - 40 - x + 4) // cell)
+    gh = square_name(s, h["name_grid"], x, y0, cols, rows=9, cell=cell)
+    typer(s, x, y0 + gh + 34, h["prompt"], h["typing"])
+    s.text(x, y0 + side - 4, h["meta"], "mono", 10.5, fill=C["faint"], ls=1.4, upper=True)
     s.save("hero.svg")
 
 
@@ -1212,7 +1282,7 @@ def readme(cfg):
     stack_alt = "; ".join(g["label"] + ": " + ", ".join(g["items"]) for g in cfg["stack"])
     return f"""<!-- Generated by build/build.py from build/profile.json. Edit those, not this file. -->
 
-<img src="assets/hero.svg" width="100%" alt="{escape(n)}. Currently building: {escape(', '.join(cfg['hero']['typing']))}.">
+<img src="assets/hero.svg" width="100%" alt="{escape(cfg['hero']['name_grid'])} ({escape(n)}). Currently building: {escape(', '.join(cfg['hero']['typing']))}.">
 
 <img src="assets/strip-01.svg" width="100%" alt="01 · Projects">
 
