@@ -202,23 +202,15 @@ def typer(s, x, y, prompt, phrases):
 
 
 def divider(num, title):
-    W, H = 1000, 44
+    """A quiet section header: a small mono label and one hairline. Transparent, so it sits on the page."""
+    W, H = 1000, 40
     label = f"{num}  ·  {title.upper()}"
-    lw = fnt("mono", 500).width(label, 12, 1.4)
+    lw = fnt("mono", 500).width(label, 11.5, 1.6)
     s = Svg(W, H, f"{num} · {title}")
-    left_end, right_start = W / 2 - lw / 2 - 20, W / 2 + lw / 2 + 20
-    x = 2.0
-    while x + 4 <= left_end:
-        s.add(f'<rect x="{x:.1f}" y="20" width="4" height="4" fill="#30363d"/>')
-        x += 9
-    x = W - 6
-    while x >= right_start:
-        s.add(f'<rect x="{x:.1f}" y="20" width="4" height="4" fill="#30363d"/>')
-        x -= 9
     s.used.add(("mono", 500, "normal"))
-    s.add(f'<text x="500" y="26.5" class="m" font-size="12" font-weight="500" letter-spacing="1.4" '
-          f'text-anchor="middle" fill="{C["muted"]}"><tspan fill="{C["accent"]}">{num}</tspan>'
-          f'  ·  {escape(title.upper())}</text>')
+    s.add(f'<text x="2" y="25" class="m" font-size="11.5" font-weight="500" letter-spacing="1.6" '
+          f'fill="{C["muted"]}"><tspan fill="{C["accent"]}">{num}</tspan>  ·  {escape(title.upper())}</text>')
+    s.add(f'<line x1="{lw + 22:.1f}" x2="{W}" y1="20.5" y2="20.5" stroke="{C["edge"]}"/>')
     s.save(f"divider-{num}.svg")
 
 
@@ -1086,33 +1078,402 @@ def load_icon(slug):
 
 
 def stack(cfg):
-    """Your tools as blocks with their logos, flipping in one by one, then holding."""
+    """Just the logos, evenly spaced on the page, each with a small label. They fade in once, then stay."""
     items = cfg["stack"]
-    W, pad = 1000, 36
-    tile, top = 112, 64
-    gap = (W - 2 * pad - len(items) * tile) / max(1, len(items) - 1)
-    H = top + tile + 30
+    W, H = 1000, 112
+    step = W / len(items)
     s = Svg(W, H, "Stack: " + ", ".join(i["label"] for i in items))
-    s.panel()
-    s.add(f'<rect x="{pad}" y="27" width="10" height="10" rx="2" fill="{C["accent"]}"/>')
-    s.text(pad + 18, 36, "stack", "mono", 13, 500, fill=C["ink"])
-    s.text(pad + 70, 36, f"ls ~/stack | wc -l   {len(items)}", "mono", 11.5, fill=C["faint"])
-    T = 10.0
-    s.css.add(f"@keyframes flip{{0%{{transform:scaleX(0)}}5%{{transform:scaleX(1)}}90%{{transform:scaleX(1)}}95%,100%{{transform:scaleX(0)}}}}"
-              f".flip{{animation:flip {T}s cubic-bezier(.2,.7,.2,1) infinite both}}")
+    s.css.add("@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}"
+              ".rise{animation:rise .6s cubic-bezier(.2,.7,.2,1) both}")
+    size = 40
     for i, it in enumerate(items):
-        x = pad + i * (tile + gap)
-        cx = x + tile / 2
-        sc = 44 / 24
-        s.add(f'<g class="a flip" style="transform-origin:{cx:.1f}px {top + tile/2:.1f}px;animation-delay:{i*0.18:.2f}s">'
-              f'<rect x="{x:.1f}" y="{top}" width="{tile}" height="{tile}" rx="12" fill="{C["card"]}" stroke="{C["edge"]}"/>'
-              f'<path d="{load_icon(it["icon"])}" fill="{it["color"]}" transform="translate({cx - 22:.1f} {top + 18}) scale({sc:.4f})"/>')
-        s.text(cx, top + tile - 18, it["label"], "mono", 11, 500, fill=C["muted"], ls=1, anchor="middle", upper=True)
+        cx = step * (i + 0.5)
+        s.add(f'<g class="a rise" style="animation-delay:{0.15 + i*0.12:.2f}s">'
+              f'<path d="{load_icon(it["icon"])}" fill="{it["color"]}" transform="translate({cx - size/2:.1f} 22) scale({size/24:.4f})"/>')
+        s.text(cx, 92, it["label"], "mono", 11, 500, fill=C["muted"], ls=1, anchor="middle", upper=True)
         s.add("</g>")
     s.save("stack.svg")
 
 
-SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene}
+def terminal_scene(s, x0, y0, W, H, P=5):
+    """A shell strip: the tools in the stack, used for real, one command at a time."""
+    s.add(f'<rect x="{x0}" y="{y0}" width="{W}" height="{H}" fill="#0d1117"/>')
+    for i in range(3):   # window dots, far right
+        s.add(f'<circle cx="{x0+W-70+i*16}" cy="{y0+18}" r="4.5" fill="{["#f85149", "#d29922", "#3fb950"][i]}" opacity="0.8"/>')
+    s.add(f'<line x1="{x0+220}" x2="{x0+W-24}" y1="{y0+H-18}" y2="{y0+H-18}" stroke="#21262d"/>')
+    cmds = ["gcc -O2 -o forgeshell src/*.c", "roslaunch rover bringup.launch",
+            "st-flash write firmware.bin 0x8000000", "python3 -m autonav.bench --hz 10", "git push origin main"]
+    typer(s, x0 + 220, y0 + H / 2 + 6, "jey@lab:~$ ", cmds)
+
+
+def scope_scene(s, x0, y0, W, H, P=5):
+    """An oscilloscope: a signal sweeping across a green phosphor grid."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.rect(0, 0, gw, gh, "#0d1117")
+    gx0 = int(gw * 0.24)
+    for x in range(gx0, gw, 10):
+        for y in range(0, gh):
+            if y % 2 == 0:
+                p.set(x, y, "#0f2a1a")
+    for y in range(1, gh, 5):
+        for x in range(gx0, gw):
+            if x % 2 == 0:
+                p.set(x, y, "#0f2a1a")
+    mid = gh // 2
+    for x in range(gx0, gw):
+        p.set(x, mid, "#13361f")
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    L = gw - gx0
+    clip = f"scope{x0}"
+    s.defs.append(f'<clipPath id="{clip}"><rect x="{x0+gx0*P}" y="{y0}" width="{L*P}" height="{H}"/></clipPath>')
+    trace = Pix(2 * L, gh)
+    prev = None
+    for x in range(2 * L):
+        t = 2 * np.pi * x / L
+        v = 0.55 * np.sin(3 * t) + 0.25 * np.sin(7 * t + 1) + (0.35 if (x // (L // 6)) % 2 else -0.35) * 0.5
+        y = int(round(mid - v * (gh / 2 - 3)))
+        lo, hi = (y, y) if prev is None else (min(prev, y), max(prev, y))
+        for yy in range(lo, hi + 1):
+            trace.set(x, yy, "#39d353")
+        prev = y
+    s.css.add(f"@keyframes sweep{x0}{{to{{transform:translateX(-{L*P}px)}}}}.sw{x0}{{animation:sweep{x0} 6s linear infinite}}")
+    s.defs.append('<filter id="phos" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>')
+    tr = trace.svg(P, x0 + gx0 * P, y0)
+    s.add(f'<g clip-path="url(#{clip})"><g class="a sw{x0}"><g opacity="0.55" filter="url(#phos)">{tr}</g>{tr}</g></g>')
+    s.text(x0 + W - 24, y0 + 22, "CH1  2V/div  1ms", "mono", 10, 500, fill="#26a641", ls=1.2, anchor="end")
+    s.add("</g>")
+
+
+def keys_scene(s, x0, y0, W, H, P=5):
+    """A row of keycaps, pressed one after another, as if someone is typing."""
+    s.add(f'<rect x="{x0}" y="{y0}" width="{W}" height="{H}" fill="#0d1117"/>')
+    keys = list("JEY") + [" "] + list("BUILDS")
+    kx0, kw, gap = x0 + 230, 58, 10
+    T = 4.4
+    s.css.add(f"@keyframes press{{0%,100%{{transform:translateY(0)}}4%{{transform:translateY(4px)}}10%{{transform:translateY(0)}}}}"
+              f".press{{animation:press {T}s ease-out infinite}}"
+              f"@keyframes lite{{0%,100%{{opacity:0}}4%{{opacity:1}}14%{{opacity:0}}}}.lite{{opacity:0;animation:lite {T}s ease-out infinite}}")
+    for i, k in enumerate(keys):
+        if k == " ":
+            continue
+        x = kx0 + i * (kw + gap)
+        y = y0 + (H - kw) / 2
+        d = i * 0.28
+        s.add(f'<rect x="{x}" y="{y+6}" width="{kw}" height="{kw}" rx="8" fill="#010409"/>')
+        s.add(f'<g class="a press" style="animation-delay:{d:.2f}s">'
+              f'<rect x="{x}" y="{y}" width="{kw}" height="{kw}" rx="8" fill="#21262d" stroke="#30363d"/>'
+              f'<rect x="{x+5}" y="{y+4}" width="{kw-10}" height="{kw-14}" rx="6" fill="#2d333b"/>'
+              f'<rect class="a lite" style="animation-delay:{d:.2f}s" x="{x+5}" y="{y+4}" width="{kw-10}" height="{kw-14}" rx="6" fill="#1f6feb"/>')
+        s.text(x + kw / 2, y + kw / 2 + 3, k, "mono", 16, 500, fill="#e6edf3", anchor="middle")
+        s.add("</g>")
+
+
+def drone_scene(s, x0, y0, W, H, P=5):
+    """A drone flies a waypoint mission; each waypoint lights as it passes."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.rect(0, 0, gw, gh, "#0d1117")
+    for y in range(2, gh, 4):
+        for x in range(int(gw * 0.24), gw, 4):
+            p.set(x, y, "#141b24")
+    wps = [(52, 14), (78, 7), (104, 15), (130, 8), (156, 14), (182, 7)]
+    for (ax, ay), (bx, by) in zip(wps, wps[1:]):          # dotted path between waypoints
+        n = max(abs(bx - ax), abs(by - ay))
+        for i in range(0, n, 2):
+            p.set(round(ax + (bx - ax) * i / n), round(ay + (by - ay) * i / n), "#1f3a5f")
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    T = 8.0
+    seg = [((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 for (ax, ay), (bx, by) in zip(wps, wps[1:])]
+    tot = sum(seg)
+    stops, acc = [], 0.0
+    span = 80.0                                           # the flight takes 80% of the loop
+    for i, (wx, wy) in enumerate(wps):
+        pct = span * acc / tot
+        stops.append(f"{pct:.2f}%{{transform:translate({(wx-wps[0][0])*P}px,{(wy-wps[0][1])*P}px);opacity:1}}")
+        if i < len(seg):
+            acc += seg[i]
+    stops.append(f"{span+6:.0f}%,100%{{transform:translate({(wps[-1][0]-wps[0][0])*P}px,{(wps[-1][1]-wps[0][1])*P}px);opacity:0}}")
+    s.css.add(f"@keyframes mission{{{''.join(stops)}}}.mission{{animation:mission {T}s linear infinite}}"
+              "@keyframes rA{0%,49%{opacity:1}50%,100%{opacity:0}}@keyframes rB{0%,49%{opacity:0}50%,100%{opacity:1}}"
+              ".rA{animation:rA .16s steps(1) infinite}.rB{animation:rB .16s steps(1) infinite}"
+              "@keyframes bl{0%,49%{opacity:1}50%,100%{opacity:.15}}.bl{animation:bl 1s steps(1) infinite}")
+    acc = 0.0
+    for i, (wx, wy) in enumerate(wps):                     # waypoint markers flash when reached
+        pct = span * acc / tot
+        if i < len(seg):
+            acc += seg[i]
+        s.css.add(f"@keyframes wp{i}{{0%,{max(0,pct-0.1):.2f}%{{fill:#1f3a5f}}{pct+0.5:.2f}%,{span+6:.0f}%{{fill:#39d353}}{span+8:.0f}%,100%{{fill:#1f3a5f}}}}"
+                  f".wp{i}{{animation:wp{i} {T}s steps(1) infinite}}")
+        s.add(f'<rect class="a wp{i}" x="{x0+(wx-1)*P}" y="{y0+(wy-1)*P}" width="{3*P}" height="{3*P}" rx="2" fill="#1f3a5f"/>')
+    dx, dy = x0 + (wps[0][0] - 4) * P, y0 + (wps[0][1] - 3) * P
+    dmap = {"w": "#9198a1", "-": "#484f58", "g": "#56657c"}
+    s.add(f'<g class="a mission"><g class="a rA">{sprite_svg(DRONE[0], dmap, P, dx, dy)}</g>'
+          f'<g class="a rB">{sprite_svg(DRONE[1], dmap, P, dx, dy)}</g>'
+          f'<rect class="a bl" x="{dx+4*P}" y="{dy+4*P}" width="{P}" height="{P}" fill="#3fb950"/></g>')
+    s.add("</g>")
+
+
+def orbit_scene(s, x0, y0, W, H, P=5):
+    """After the launch: a satellite glides over a planet's curved horizon; a ground dish pings it."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.rect(0, 0, gw, gh, "#0d1117")
+    pcx, pcy, pr = gw * 0.62, gh + 150, 162
+    for y in range(gh):
+        for x in range(gw):
+            d = ((x - pcx) ** 2 + (y - pcy) ** 2) ** 0.5
+            if d <= pr:
+                p.set(x, y, "#132a45" if d > pr - 2 else ("#0f2036" if d > pr - 6 else "#0c1828"))
+            elif d <= pr + 2:
+                p.set(x, y, "#1f6feb" if d <= pr + 1 else "#163a6e")
+    rnd = np.random.default_rng(8)
+    s.css.add("@keyframes tw{0%,100%{opacity:.2}50%{opacity:1}}.tw{animation:tw 3s steps(4) infinite}")
+    st = []
+    for _ in range(34):
+        x, y = int(rnd.integers(int(gw * 0.24), gw)), int(rnd.integers(0, gh))
+        if ((x - pcx) ** 2 + (y - pcy) ** 2) ** 0.5 > pr + 4:
+            st.append(f'<rect class="a tw" style="animation-delay:-{rnd.random()*3:.1f}s" x="{x0+x*P}" y="{y0+y*P}" width="{P}" height="{P}" fill="#cae8ff"/>')
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{"".join(st)}')
+    # the satellite follows an arc above the horizon
+    orb = pr + 9
+    T = 12.0
+    pts = []
+    for k in range(21):
+        ang = np.radians(-118 + k * 56 / 20)
+        pts.append((pcx + orb * np.cos(ang), pcy + orb * np.sin(ang)))
+    sx0, sy0 = pts[0]
+    frames = "".join(f"{k*5}%{{transform:translate({(x-sx0)*P:.1f}px,{(y-sy0)*P:.1f}px)}}" for k, (x, y) in enumerate(pts))
+    s.css.add(f"@keyframes orbit{{{frames}}}.orbit{{animation:orbit {T}s linear infinite}}")
+    sat = ["bb.w.bb", "bbwwwbb", "bb.w.bb"]
+    s.add(f'<g class="a orbit">{sprite_svg(sat, {"b": "#4493f8", "w": "#e6edf3"}, P, x0 + (sx0 - 3) * P, y0 + (sy0 - 1) * P)}</g>')
+    # a ground dish on the horizon, pinging
+    ang = np.radians(-78)
+    gx, gy = pcx + pr * np.cos(ang), pcy + pr * np.sin(ang)
+    s.add(sprite_svg([".www.", "..w..", ".www."], {"w": "#9198a1"}, P, x0 + (gx - 2) * P, y0 + (gy - 3) * P))
+    s.css.add("@keyframes ping{0%{transform:scale(.2);opacity:.9}100%{transform:scale(1.6);opacity:0}}.ping{animation:ping 2.4s ease-out infinite}")
+    for i in range(2):
+        s.add(f'<circle class="a ping" style="transform-origin:{x0+gx*P:.0f}px {y0+(gy-3)*P:.0f}px;animation-delay:{i*1.2}s" '
+              f'cx="{x0+gx*P:.0f}" cy="{y0+(gy-3)*P:.0f}" r="22" fill="none" stroke="#39d353" stroke-width="2"/>')
+    s.add("</g>")
+
+
+def racks_scene(s, x0, y0, W, H, P=5):
+    """The Batcave Cloud: server racks with blinking LEDs and bouncing activity bars."""
+    s.add(f'<rect x="{x0}" y="{y0}" width="{W}" height="{H}" fill="#0d1117"/>')
+    rnd = np.random.default_rng(12)
+    s.css.add("@keyframes led{0%,49%{opacity:1}50%,100%{opacity:.15}}.led{animation:led 1s steps(1) infinite}"
+              "@keyframes bar{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}.bar{animation:bar 1.2s ease-in-out infinite}")
+    rx0, rw, gap = x0 + 236, 170, 14
+    for r in range(4):
+        rx = rx0 + r * (rw + gap)
+        s.add(f'<rect x="{rx}" y="{y0+10}" width="{rw}" height="{H-20}" rx="6" fill="#161b22" stroke="#30363d"/>')
+        for u in range(4):
+            uy = y0 + 18 + u * 21
+            s.add(f'<rect x="{rx+8}" y="{uy}" width="{rw-16}" height="15" rx="3" fill="#0d1117"/>')
+            for k in range(4):
+                col = "#3fb950" if rnd.random() < 0.7 else "#4493f8"
+                s.add(f'<rect class="a led" style="animation-duration:{0.4+rnd.random()*1.6:.2f}s;animation-delay:-{rnd.random():.2f}s" '
+                      f'x="{rx+14+k*9}" y="{uy+5}" width="5" height="5" rx="1" fill="{col}"/>')
+            for k in range(8):
+                bx = rx + 62 + k * 11
+                s.add(f'<rect class="a bar" style="transform-origin:{bx}px {uy+12}px;animation-duration:{0.7+rnd.random()*1.3:.2f}s;'
+                      f'animation-delay:-{rnd.random():.2f}s" x="{bx}" y="{uy+3}" width="6" height="9" rx="1" fill="#26a641" opacity=".85"/>')
+    s.text(x0 + W - 24, y0 + H - 4, "batcave-cloud · 4 nodes up", "mono", 9.5, 500, fill="#26a641", ls=1, anchor="end")
+
+
+SKY = ["void", "void", "night1", "night2", "night3", "night4"]   # the skyline strip's sky, shared
+
+
+def _lights(s, x0, y0, P, lights, rnd):
+    s.css.add("@keyframes win{0%,100%{opacity:.2}50%{opacity:1}}.win{animation:win 3.4s steps(3) infinite}"
+              "@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:.1}}.blink{animation:blink 1.2s steps(1) infinite}")
+    for (lx, ly, c, kind) in lights:
+        cls = "blink" if kind == "blink" else "win"
+        dur = f"animation-duration:{0.5+rnd.random()*1.5:.2f}s;" if kind == "blink" else ""
+        s.add(f'<rect class="a {cls}" style="{dur}animation-delay:-{rnd.random()*3:.1f}s" x="{x0+lx*P}" y="{y0+ly*P}" '
+              f'width="{P}" height="{P}" fill="{c}"/>')
+
+
+def orbit2_scene(s, x0, y0, W, H, P=5):
+    """Orbit, in the skyline style: the night side of a planet with city lights, a satellite crossing."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    rnd = np.random.default_rng(8)
+    pcx, pcy, pr = gw * 0.6, gh + 120, 128
+    lights = []
+    for y in range(gh):
+        for x in range(gw):
+            d = ((x - pcx) ** 2 + (y - pcy) ** 2) ** 0.5
+            if d <= pr:
+                p.set(x, y, "#0e1a2a" if d < pr - 2 else "#163a6e")
+                if d < pr - 3 and rnd.random() < 0.05:                 # city lights on the night side
+                    if rnd.random() < 0.3:
+                        lights.append((x, y, PX["yellow"], "win"))
+                    else:
+                        p.set(x, y, mix(PX["yellow"], "#0e1a2a", 0.55))
+            elif d <= pr + 1.5:
+                p.set(x, y, PX["blue2"])                                  # thin atmosphere
+            elif d <= pr + 3:
+                p.set(x, y, mix(PX["blue3"], p.get(x, y) or PX["void"], 0.4))
+    star_svg = stars(s, p, P, x0, y0, 30, gh - 6, seed=31, twinkle=0.5)
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    _lights(s, x0, y0, P, lights, rnd)
+    orb, T, pts = pr + 8, 14.0, []
+    for k in range(41):
+        ang = np.radians(-122 + k * 64 / 40)
+        pts.append((pcx + orb * np.cos(ang), pcy + orb * np.sin(ang)))
+    sx0, sy0 = pts[0]
+    frames = "".join(f"{k*2.5:.1f}%{{transform:translate({round(x-sx0)*P}px,{round(y-sy0)*P}px)}}" for k, (x, y) in enumerate(pts))
+    s.css.add(f"@keyframes orbit2{{{frames}}}.orbit2{{animation:orbit2 {T}s steps(1) infinite}}")
+    sat = ["bb.w.bb", "bbwwwbb", "bb.w.bb"]
+    s.add(f'<g class="a orbit2">{sprite_svg(sat, {"b": "blue", "w": "white"}, P, x0 + round(sx0 - 3) * P, y0 + round(sy0 - 1) * P)}'
+          f'<rect class="a blink" x="{x0+round(sx0)*P}" y="{y0+round(sy0-2)*P}" width="{P}" height="{P}" fill="{PX["green"]}"/></g>')
+    s.add("</g>")
+
+
+def cave_racks_scene(s, x0, y0, W, H, P=5):
+    """The Batcave Cloud, in the skyline style: racks glowing inside a cave, a bat now and then."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(["void", "night1", "night1", "night2", "night2", "night3"], 0, gh)
+    rnd = np.random.default_rng(12)
+    for x in range(gw):                                   # rocky ceiling with stalactites
+        t = int(2 + 1.5 * np.sin(x / 6) + rnd.integers(0, 2))
+        if rnd.random() < 0.12:
+            t += int(rnd.integers(2, 5))
+        for y in range(0, t):
+            p.set(x, y, PX["hill2"])
+        p.set(x, t, "#1a2433")
+    for x in range(gw):                                   # floor
+        for y in range(gh - 3, gh):
+            p.set(x, y, PX["hill2"])
+        p.set(x, gh - 3, "#1a2433")
+    lights = []
+    rx = int(gw * 0.3)
+    while rx < gw - 8:                                    # racks
+        rw, rh = 7, gh - 9
+        top = gh - 3 - rh
+        p.rect(rx, top, rw, rh, "#161b22")
+        p.rect(rx, top, rw, 1, PX["steel"])
+        for u in range(top + 2, gh - 4, 2):
+            p.rect(rx + 1, u, rw - 2, 1, "#0d1117")
+            for k in range(rx + 1, rx + rw - 1, 2):
+                if rnd.random() < 0.6:
+                    c = PX["green"] if rnd.random() < 0.7 else PX["blue"]
+                    if rnd.random() < 0.45:
+                        lights.append((k, u, c, "blink"))
+                    else:
+                        p.set(k, u, mix(c, "#0d1117", 0.5))
+        rx += rw + int(rnd.integers(3, 6))
+    p.fade(l=0.25, r=0.1, t=0.0, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    _lights(s, x0, y0, P, lights, rnd)
+    s.css.add(f"@keyframes batfly{{0%{{transform:translate(0,0);opacity:0}}5%{{opacity:1}}45%{{transform:translate({W*0.35:.0f}px,-15px)}}"
+              f"90%{{opacity:1}}100%{{transform:translate({W*0.75:.0f}px,5px);opacity:0}}}}"
+              ".batfly{animation:batfly 9s steps(60) infinite 2s;opacity:0}"
+              "@keyframes wA{0%,49%{opacity:1}50%,100%{opacity:0}}@keyframes wB{0%,49%{opacity:0}50%,100%{opacity:1}}"
+              ".wA{animation:wA .3s steps(1) infinite}.wB{animation:wB .3s steps(1) infinite}")
+    bx, by = x0 + int(gw * 0.22) * P, y0 + 7 * P
+    s.add(f'<g class="a batfly"><g class="a wA">{sprite_svg(BAT[0], {"b": "grey2"}, P, bx, by)}</g>'
+          f'<g class="a wB">{sprite_svg(BAT[1], {"b": "grey2"}, P, bx, by)}</g></g>')
+    s.add("</g>")
+
+
+def workbench_scene(s, x0, y0, W, H, P=5):
+    """A workbench at night: a monitor with scrolling code, a scope trace, a soldering iron's smoke."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    desk = gh - 4
+    for x in range(gw):
+        for y in range(desk, gh):
+            p.set(x, y, PX["hill2"])
+        p.set(x, desk, "#22364f")
+    mx, mw, mh = int(gw * 0.42), 30, 13                   # monitor
+    p.rect(mx, desk - mh - 3, mw, mh, "#21262d")
+    p.rect(mx + 1, desk - mh - 2, mw - 2, mh - 2, "#0a1220")
+    p.rect(mx + mw // 2 - 1, desk - 3, 3, 3, "#21262d")
+    sx, sw = int(gw * 0.7), 16                            # oscilloscope
+    p.rect(sx, desk - 9, sw, 9, "#30363d")
+    p.rect(sx + 1, desk - 8, 10, 7, "#0c1f14")
+    for k in range(4):
+        p.set(sx + 12 + (k % 2) * 2, desk - 7 + (k // 2) * 3, PX["grey2"])
+    ix = int(gw * 0.3)                                    # soldering stand
+    p.rect(ix, desk - 1, 6, 1, PX["steel"])
+    p.rect(ix + 2, desk - 6, 1, 5, PX["grey2"])
+    p.rect(ix + 3, desk - 7, 3, 1, PX["grey"])
+    lx = int(gw * 0.88)                                   # desk lamp
+    p.rect(lx, desk - 1, 5, 1, PX["steel"]); p.rect(lx + 2, desk - 9, 1, 8, PX["steel"])
+    p.rect(lx - 2, desk - 10, 6, 2, PX["grey2"])
+    star_svg = stars(s, p, P, x0, y0, 14, 5, seed=31, twinkle=0.5)
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    # code lines scrolling up the screen
+    clip = "mon"
+    s.defs.append(f'<clipPath id="{clip}"><rect x="{x0+(mx+1)*P}" y="{y0+(desk-mh-2)*P}" width="{(mw-2)*P}" height="{(mh-2)*P}"/></clipPath>')
+    rnd = np.random.default_rng(3)
+    lines = []
+    for i in range(2 * (mh - 2)):
+        if i % 2:
+            continue
+        ind = int(rnd.integers(0, 4)) * 2
+        ln = int(rnd.integers(4, mw - 6 - ind))
+        col = [PX["blue"], PX["green"], PX["grey"], PX["yellow"]][int(rnd.integers(0, 4))]
+        lines.append(f'<rect x="{x0+(mx+2+ind)*P}" y="{y0+(desk-mh-1+i)*P}" width="{ln*P}" height="{P}" fill="{col}" opacity=".85"/>')
+    s.css.add(f"@keyframes code{{to{{transform:translateY(-{(mh-2)*P}px)}}}}.code{{animation:code 6s steps({mh-2}) infinite}}")
+    s.add(f'<g clip-path="url(#{clip})"><g class="a code">{"".join(lines)}</g></g>')
+    # scope trace and solder smoke
+    tr = Pix(20, 7)
+    for i in range(20):
+        tr.set(i, int(3 + 2.4 * np.sin(i / 1.6)), PX["green"])
+    s.defs.append(f'<clipPath id="scp"><rect x="{x0+(sx+1)*P}" y="{y0+(desk-8)*P}" width="{10*P}" height="{7*P}"/></clipPath>')
+    s.css.add(f"@keyframes tr{{to{{transform:translateX(-{10*P}px)}}}}.tr{{animation:tr 1.6s steps(10) infinite}}"
+              "@keyframes smoke{0%{transform:translateY(0);opacity:.8}100%{transform:translateY(-30px);opacity:0}}.smoke{animation:smoke 2.6s linear infinite}"
+              "@keyframes glow{0%,100%{opacity:.35}50%{opacity:.6}}.glw{animation:glow 3s ease-in-out infinite}")
+    s.add(f'<g clip-path="url(#scp)"><g class="a tr">{tr.svg(P, x0+(sx+1)*P, y0+(desk-8)*P)}</g></g>')
+    for i in range(3):
+        s.add(f'<rect class="a smoke" style="animation-delay:{i*0.85:.2f}s" x="{x0+(ix+5+(i%2))*P}" y="{y0+(desk-9)*P}" width="{P}" height="{P}" fill="{PX["grey"]}"/>')
+    s.add(f'<polygon class="a glw" points="{x0+(lx-2)*P},{y0+(desk-8)*P} {x0+(lx+4)*P},{y0+(desk-8)*P} {x0+(lx+9)*P},{y0+desk*P} {x0+(lx-7)*P},{y0+desk*P}" fill="{PX["yellow"]}" opacity=".35"/>')
+    s.add("</g>")
+
+
+def radar_scene(s, x0, y0, W, H, P=5):
+    """A tracking dish on a hill sweeps the sky; blips light up as the beam passes."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    hills(p, gh - 4, 3, 0.05, 1.0, PX["hill1"], PX["blue3"])
+    hills(p, gh - 1, 2, 0.09, 3.0, PX["hill2"], None)
+    dx, dy = int(gw * 0.5), gh - 9                         # dish on a mast
+    p.rect(dx, dy, 1, 6, PX["steel"]); p.rect(dx - 2, dy + 5, 5, 1, PX["steel"])
+    for i, row in enumerate(["w.....w", ".w...w.", "..www.."]):
+        for j, ch in enumerate(row):
+            if ch == "w":
+                p.set(dx - 3 + j, dy - 3 + i, PX["grey"])
+    star_svg = stars(s, p, P, x0, y0, 20, gh - 8, seed=31, twinkle=0.5)
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    cx, cy = x0 + dx * P + 2, y0 + (dy - 2) * P
+    T = 5.0
+    s.css.add(f"@keyframes sweep2{{0%{{transform:rotate(-80deg)}}50%{{transform:rotate(80deg)}}100%{{transform:rotate(-80deg)}}}}"
+              f".sweep2{{animation:sweep2 {T}s ease-in-out infinite}}")
+    s.add(f'<g class="a sweep2" style="transform-origin:{cx}px {cy}px">'
+          f'<polygon points="{cx},{cy} {cx-28},{cy-220} {cx+28},{cy-220}" fill="{PX["blue"]}" opacity=".16"/>'
+          f'<line x1="{cx}" y1="{cy}" x2="{cx}" y2="{cy-220}" stroke="{PX["sky"]}" stroke-width="2" opacity=".55"/></g>')
+    rnd = np.random.default_rng(4)
+    s.css.add("@keyframes blip{0%,100%{opacity:0}8%{opacity:1}30%{opacity:0}}.blip{animation:blip 2.5s linear infinite}")
+    for _ in range(7):
+        bx, by = int(rnd.integers(int(gw * 0.3), int(gw * 0.9))), int(rnd.integers(1, gh - 10))
+        ang = np.degrees(np.arctan2(bx * P + x0 - cx, cy - (by * P + y0)))
+        frac = (ang + 80) / 160 * 0.5                    # when the beam (going right) crosses it
+        s.add(f'<rect class="a blip" style="animation-delay:{frac*T:.2f}s" x="{x0+bx*P}" y="{y0+by*P}" width="{P}" height="{P}" fill="{PX["green"]}"/>')
+    s.add("</g>")
+
+
+SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene, "terminal": terminal_scene, "scope": scope_scene, "keys": keys_scene, "drone": drone_scene, "orbit": orbit_scene, "racks": racks_scene, "orbit2": orbit2_scene, "cave_racks": cave_racks_scene, "workbench": workbench_scene, "radar": radar_scene}
 
 
 import numpy as np
@@ -1476,11 +1837,11 @@ def readme(cfg):
 
 <img src="assets/hero.svg" width="100%" alt="{escape(n)}. Currently building: {escape(', '.join(cfg['hero']['typing']))}.">
 
-<img src="assets/strip-01.svg" width="100%" alt="01 · Stack">
+<img src="assets/divider-01.svg" width="100%" alt="01 · Stack">
 
 <img src="assets/stack.svg" width="100%" alt="Stack: {escape(', '.join(i['label'] for i in cfg['stack']))}">
 
-<img src="assets/strip-02.svg" width="100%" alt="02 · Commit city">
+<img src="assets/divider-02.svg" width="100%" alt="02 · Commit city">
 
 <img src="assets/city.svg" width="100%" alt="Commit city: my contribution graph as an isometric city, one building per day, rebuilt daily">
 """
@@ -1507,9 +1868,8 @@ def main():
     for name in os.listdir(ASSETS) if os.path.isdir(ASSETS) else []:
         os.remove(os.path.join(ASSETS, name))
     hero(cfg)
-    st = cfg["strips"]
-    strip("strip-01.svg", "01", "Stack", st[0])
-    strip("strip-02.svg", "02", "Commit city", st[1])
+    divider("01", "Stack")
+    divider("02", "Commit city")
     stack(cfg)
     city(cfg, fetch_calendar(cfg["username"]))
     md = readme(cfg)
