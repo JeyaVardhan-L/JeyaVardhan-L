@@ -1,0 +1,48 @@
+name: Switch theme
+
+# Actions tab -> "Switch theme" -> Run workflow -> pick one.
+#   auto  = 1-bit Mac for visitors in dark mode, ink on paper for visitors in light mode
+#   mono  = 1-bit Mac for everyone
+#   paper = ink on paper for everyone
+on:
+  workflow_dispatch:
+    inputs:
+      theme:
+        description: "Theme"
+        required: true
+        default: auto
+        type: choice
+        options: [auto, mono, paper]
+
+permissions:
+  contents: write
+
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install fonttools==4.55.3 pillow==11.0.0 numpy==2.1.3
+      - name: Set the theme in profile.json
+        env:
+          THEME_CHOICE: ${{ inputs.theme }}
+        run: |
+          python - <<'PY'
+          import json, os
+          p = "build/profile.json"
+          c = json.load(open(p, encoding="utf-8"))
+          c["theme"] = os.environ["THEME_CHOICE"]
+          json.dump(c, open(p, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+          PY
+      - name: Rebuild every image and the README
+        run: python build/build.py
+      - name: Commit
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A assets README.md build/profile.json
+          git diff --cached --quiet || git commit -m "Switch theme to ${{ inputs.theme }}"
+          git push

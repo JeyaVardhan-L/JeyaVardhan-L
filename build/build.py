@@ -8,7 +8,7 @@ GitHub strips CSS, scripts and web fonts from READMEs, but it shows SVG images, 
 can carry its own fonts, styles and animations. So every block here is an SVG with
 Source Serif 4 and JetBrains Mono embedded (subset), animated with CSS and SMIL.
 """
-import base64, datetime, io, json, os, re, sys, urllib.request
+import base64, datetime, io, json, os, re, shutil, sys, urllib.request
 from xml.sax.saxutils import escape
 from fontTools.ttLib import TTFont
 from fontTools import subset
@@ -16,7 +16,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-ASSETS = os.path.join(ROOT, "assets")
+BASE_ASSETS = os.environ.get("PROFILE_ASSETS") or os.path.join(ROOT, "assets")
+ASSETS = BASE_ASSETS
 
 C = {
     # GitHub dark: the same canvas, borders, text greys and link blue as the page around it
@@ -44,6 +45,109 @@ FAMILY = {
     "display": "FDisplay, 'Space Grotesk', 'Segoe UI', sans-serif",
 }
 CHARSET = "".join(chr(c) for c in range(0x20, 0x7F)) + "·→←—–’‘“”…•°×é"
+
+
+# ---------------------------------------------------------------- themes
+# THEME=red rebuilds everything in a red version: every blue and green is turned to red at the same
+# lightness and saturation; greys, the flame's oranges and the warm window yellows stay as they are.
+
+import colorsys
+THEME = "github"   # set per image set by build_set()
+
+
+def _redden(m):
+    h = m.group(1)
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hh, ll, ss = colorsys.rgb_to_hls(r, g, b)
+    if ss < 0.12 or not (0.20 <= hh <= 0.75):       # leave neutrals, reds, oranges and yellows alone
+        return m.group(0)
+    r, g, b = colorsys.hls_to_rgb(0.995, ll, min(1.0, ss * 1.05))
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def to_red(svg, name=""):
+    svg = re.sub(r"#([0-9a-fA-F]{6})\b", _redden, svg)
+    return svg.replace("rgba(68,147,248,", "rgba(255,59,59,")
+
+
+def _rgb(h):
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def _hex(r, g, b):
+    return "#%02x%02x%02x" % tuple(round(max(0, min(1, v)) * 255) for v in (r, g, b))
+
+
+def _luma(h):
+    r, g, b = _rgb(h)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+CITY_GREENS = {"0e4429", "006d32", "26a641", "39d353", "aff5b4", "d2f8d2"}
+
+# Less motion for the calmer themes: only the launch, the typing line and the city keep moving.
+FREEZE = (".tw,.cloud,.glint,.shoot,.blink,.calm,.sh,.cl,.flick,.gl0,.gl1,.gl2,.rec,.nudge,.run,.drift"
+          "{animation:none!important}.shoot{opacity:0!important}.avb{animation:none!important;opacity:1!important}")
+
+
+def _freeze(svg, name):
+    rule = FREEZE + ("" if name == "city.svg" else ".win{animation:none!important}")
+    return svg.replace("</style>", rule + "</style>", 1)
+
+
+def _recolour(svg, fn):
+    return re.sub(r"#([0-9a-fA-F]{6})\b", lambda m: fn(m.group(1).lower()), svg)
+
+
+def _is_green(h):
+    hh, ll, ss = colorsys.rgb_to_hls(*_rgb(h))
+    return 0.22 <= hh <= 0.45 and ss > 0.25
+
+
+def to_mono(svg, name=""):
+    """1-bit Mac: every colour becomes a grey of the same brightness. The only colour left is the
+    contribution green in the commit city, because there it is data."""
+    def f(h):
+        if name == "city.svg" and _is_green(h):
+            return "#" + h
+        if h in ("4493f8", "79c0ff"):                 # the accent becomes plain white
+            return "#e6edf3"
+        y = _luma(h)
+        return _hex(y, y, y * 1.01)
+    return _freeze(_recolour(svg, f).replace("rgba(68,147,248,", "rgba(200,200,205,"), name)
+
+
+def to_paper(svg, name=""):
+    """Ink on paper: brightness is inverted into greys, one ink-blue accent, and the contribution city
+    keeps its real greens."""
+    def f(h):
+        if h in ("4493f8", "79c0ff"):
+            return "#2b4cf2"
+        if name == "city.svg" and _is_green(h):
+            hh, ll, ss = colorsys.rgb_to_hls(*_rgb(h))        # keep the real contribution greens: strong on paper
+            return "#" + h if ll < 0.62 else _hex(*colorsys.hls_to_rgb(hh, 0.30, ss))
+        if h == "0d1117":
+            return "#fafafa"
+        if h == "30363d":
+            return "#e4e4e8"
+        y = 1 - _luma(h)
+        y = 0.12 + 0.86 * y
+        return _hex(y, y, y)
+    return _freeze(_recolour(svg, f).replace("rgba(68,147,248,", "rgba(43,76,242,"), name)
+
+
+def to_phosphor(svg, name=""):
+    """Amber phosphor: one hue, the brightness of each colour kept."""
+    def f(h):
+        y = _luma(h)
+        if h in ("4493f8", "79c0ff", "e6edf3", "f0f6fc"):
+            y = max(y, 0.86)
+        r, g, b = colorsys.hls_to_rgb(0.105, min(0.92, y * 0.95), 0.95 if y > 0.06 else 0.4)
+        return _hex(r, g, b)
+    return _freeze(_recolour(svg, f).replace("rgba(68,147,248,", "rgba(255,176,0,"), name)
+
+
+THEMES = {"red": to_red, "mono": to_mono, "paper": to_paper, "phosphor": to_phosphor}
 
 
 # ---------------------------------------------------------------- fonts
@@ -172,9 +276,12 @@ class Svg:
     def save(self, name):
         os.makedirs(ASSETS, exist_ok=True)
         path = os.path.join(ASSETS, name)
+        out = self.render()
+        if THEME in THEMES:
+            out = THEMES[THEME](out, name)
         with open(path, "w", encoding="utf-8") as fh:
-            fh.write(self.render())
-        print(f"  assets/{name:<24} {os.path.getsize(path) // 1024:>4} KB")
+            fh.write(out)
+        print(f"  {os.path.relpath(path, ROOT):<32} {os.path.getsize(path) // 1024:>4} KB")
 
 
 def typer(s, x, y, prompt, phrases):
@@ -1726,7 +1833,117 @@ def sat_station_scene(s, x0, y0, W, H, P=5):
     s.add("</g>")
 
 
-SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene, "terminal": terminal_scene, "scope": scope_scene, "keys": keys_scene, "drone": drone_scene, "orbit": orbit_scene, "racks": racks_scene, "orbit2": orbit2_scene, "cave_racks": cave_racks_scene, "workbench": workbench_scene, "radar": radar_scene, "rover_night": rover_night_scene, "observatory": observatory_scene, "dishes": dishes_scene, "servers_room": servers_room_scene, "datacenter": datacenter_scene, "rack_close": rack_close_scene, "sat_drift": sat_drift_scene, "sat_hold": sat_hold_scene, "sat_station": sat_station_scene}
+BOARD = "#0f1a14"          # dark solder-mask green-black, sits close to the page colour
+TRACE, PAD = "#1d3b2a", "#2b5a3e"
+
+
+def _trace(p, pts, col=TRACE):
+    cells = []
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        n = max(abs(bx - ax), abs(by - ay))
+        sx, sy = (bx > ax) - (bx < ax), (by > ay) - (by < ay)
+        cells += [(ax + i * sx, ay + i * sy) for i in range(n)]
+    cells.append(pts[-1])
+    for (x, y) in cells:
+        p.set(x, y, col)
+    return cells
+
+
+def _slow_pulse(s, x0, y0, P, cells, k, dur, delay):
+    n = len(cells) - 1
+    frames = "".join(f"{100*i/n:.2f}%{{transform:translate({(x-cells[0][0])*P}px,{(y-cells[0][1])*P}px)}}" for i, (x, y) in enumerate(cells))
+    s.css.add(f"@keyframes cp{k}{{{frames}}}.cp{k}{{animation:cp{k} {dur}s steps(1) infinite}}")
+    s.add(f'<rect class="a cp{k}" style="animation-delay:{delay}s" x="{x0+cells[0][0]*P}" y="{y0+cells[0][1]*P}" '
+          f'width="{P}" height="{P}" fill="{PX["green"]}"/>')
+
+
+def chip_close_scene(s, x0, y0, W, H, P=5):
+    """One big QFP chip, close up, traces fanning out to the edges. One slow signal at a time."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.rect(0, 0, gw, gh, BOARD)
+    cx, cw, ch = int(gw * 0.56), 22, 14
+    top = (gh - ch) // 2
+    lanes = []
+    for i in range(3):                                      # traces left and right of the chip
+        y = top + 3 + i * 4
+        lanes.append(_trace(p, [(cx - 2, y), (cx - 14 - i * 3, y), (cx - 18 - i * 3, y - 2 + i * 2), (int(gw * 0.26), y - 2 + i * 2)]))
+        lanes.append(_trace(p, [(cx + cw + 1, y), (cx + cw + 12 + i * 2, y), (cx + cw + 15 + i * 2, y + 2 - i * 2), (gw - 1, y + 2 - i * 2)]))
+    p.rect(cx, top, cw, ch, "#161b22")                     # the package
+    p.rect(cx, top, cw, 1, PX["steel"])
+    for i in range(cx + 1, cx + cw - 1, 2):                # pins
+        p.set(i, top - 1, PX["grey2"]); p.set(i, top + ch, PX["grey2"])
+    for j in range(top + 1, top + ch - 1, 2):
+        p.set(cx - 1, j, PX["grey2"]); p.set(cx + cw, j, PX["grey2"])
+    p.set(cx + 2, top + 2, PX["grey2"])                    # pin-1 dot
+    for k in range(8):                                     # decoupling caps
+        p.rect(int(gw * 0.36) + k * 13, gh - 3, 2, 1, "#3a4a60")
+    p.fade(l=0.25, r=0.06, t=0.1, b=0.1, seed=13)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    s.text(x0 + (cx + cw / 2) * P, y0 + (top + ch / 2 + 1.2) * P, "STM32", "mono", 11, 500, fill=C["muted"], ls=1.5, anchor="middle")
+    for k, (lane, d) in enumerate(((lanes[0], 0), (lanes[3], 3.5))):
+        _slow_pulse(s, x0, y0, P, lane, k, 7, d)
+    s.add("</g>")
+
+
+def board_top_scene(s, x0, y0, W, H, P=5):
+    """A board seen from above: MCU, crystal, caps, a header and one status LED. Almost still."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.rect(0, 0, gw, gh, BOARD)
+    for y in (3, gh - 4):                                  # silkscreen edge lines
+        for x in range(int(gw * 0.26), gw - 2, 2):
+            p.set(x, y, "#1f2b24")
+    mx = int(gw * 0.42)
+    p.rect(mx, 6, 14, 10, "#161b22"); p.rect(mx, 6, 14, 1, PX["steel"])
+    for i in range(mx + 1, mx + 13, 2):
+        p.set(i, 5, PX["grey2"]); p.set(i, 16, PX["grey2"])
+    _trace(p, [(mx + 14, 9), (mx + 24, 9), (mx + 27, 6), (mx + 40, 6)])
+    _trace(p, [(mx + 14, 13), (mx + 30, 13), (mx + 33, 16), (mx + 58, 16)])
+    _trace(p, [(mx - 1, 11), (int(gw * 0.27), 11)])
+    xx = mx + 41                                           # crystal
+    p.rect(xx, 4, 6, 4, "#2a3646"); p.rect(xx + 1, 5, 4, 2, "#3a4a60")
+    for k in range(5):                                     # caps and resistors
+        p.rect(mx + 20 + k * 4, 2 if k % 2 else 18, 2, 1, "#5a4630" if k % 2 else "#3a4a60")
+    hx = gw - 22                                           # pin header
+    for k in range(8):
+        p.rect(hx + k * 2, 9, 1, 1, PX["grey"]); p.rect(hx + k * 2, 12, 1, 1, PX["grey"])
+    p.rect(hx - 1, 8, 17, 1, "#1f2b24"); p.rect(hx - 1, 13, 17, 1, "#1f2b24")
+    p.fade(l=0.25, r=0.05, t=0.1, b=0.1, seed=13)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    s.text(x0 + (mx + 7) * P, y0 + 12.2 * P, "MCU", "mono", 10, 500, fill=C["muted"], ls=1.5, anchor="middle")
+    s.css.add(CALM)
+    lx = mx + 60
+    s.add(f'<rect x="{x0+lx*P}" y="{y0+15*P}" width="{2*P}" height="{2*P}" fill="#1c2a22"/>'
+          f'<rect class="a calm" style="animation-duration:5s" x="{x0+lx*P+1}" y="{y0+15*P+1}" width="{2*P-2}" height="{2*P-2}" fill="{PX["green"]}"/>')
+    s.add("</g>")
+
+
+def pcb_calm_scene(s, x0, y0, W, H, P=5):
+    """The original circuit board, slowed right down: one signal at a time, a steady LED."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.rect(0, 0, gw, gh, BOARD)
+    paths = [[(0, 4), (40, 4), (44, 8), (70, 8)], [(0, 18), (50, 18), (54, 14), (70, 14)],
+             [(86, 9), (100, 9), (102, 11), (120, 11)], [(86, 13), (110, 13), (114, 17), (156, 17), (162, 11)],
+             [(128, 10), (140, 10), (144, 6), (159, 6)], [(167, 7), (199, 7)], [(128, 13), (176, 13), (180, 17), (199, 17)]]
+    cl = [_trace(p, pt) for pt in paths]
+
+    def chip(x, y, w, h):
+        p.rect(x, y, w, h, "#161b22"); p.rect(x, y, w, 1, PX["steel"])
+        for i in range(x + 1, x + w - 1, 2):
+            p.set(i, y - 1, PX["grey2"]); p.set(i, y + h, PX["grey2"])
+    chip(70, 5, 16, 12); chip(120, 8, 8, 7); chip(159, 4, 8, 6)
+    p.fade(l=0.25, r=0.06, t=0.12, b=0.12, seed=13)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    for (cx, cy, txt) in ((78, 11.9, "STM32"), (124, 12.6, "IMU"), (163, 7.9, "RF")):
+        s.text(x0 + cx * P, y0 + cy * P, txt, "mono", 9 if len(txt) > 3 else 8, 500, fill=C["muted"], ls=1, anchor="middle")
+    for k, (i, d) in enumerate(((3, 0), (6, 4))):
+        _slow_pulse(s, x0, y0, P, cl[i], 10 + k, 8, d)
+    s.add("</g>")
+
+
+SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene, "terminal": terminal_scene, "scope": scope_scene, "keys": keys_scene, "drone": drone_scene, "orbit": orbit_scene, "racks": racks_scene, "orbit2": orbit2_scene, "cave_racks": cave_racks_scene, "workbench": workbench_scene, "radar": radar_scene, "rover_night": rover_night_scene, "observatory": observatory_scene, "dishes": dishes_scene, "servers_room": servers_room_scene, "datacenter": datacenter_scene, "rack_close": rack_close_scene, "sat_drift": sat_drift_scene, "sat_hold": sat_hold_scene, "sat_station": sat_station_scene, "chip_close": chip_close_scene, "board_top": board_top_scene, "pcb_calm": pcb_calm_scene}
 
 
 import numpy as np
@@ -2078,24 +2295,35 @@ def footer(cfg):
     s.save("footer.svg")
 
 
+# theme setting -> which image sets to build. "auto" builds both: GitHub shows the dark set to visitors
+# in dark mode and the light set to visitors in light mode.
+THEME_SETS = {"auto": [("dark", "mono"), ("light", "paper")], "mono": [("", "mono")], "paper": [("", "paper")],
+              "github": [("", "github")], "red": [("", "red")]}
+
+
+def img(cfg, name, alt):
+    sets = THEME_SETS[cfg.get("theme", "github")]
+    if len(sets) == 1:
+        return f'<img src="assets/{name}" width="100%" alt="{escape(alt)}">'
+    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="assets/dark/{name}">'
+            f'<source media="(prefers-color-scheme: light)" srcset="assets/light/{name}">'
+            f'<img src="assets/dark/{name}" width="100%" alt="{escape(alt)}"></picture>')
+
+
 def readme(cfg):
     n = cfg["name"]
-    return f"""<!-- Generated by build/build.py from build/profile.json. Edit those, not this file. -->
-
-<img src="assets/hero.svg" width="100%" alt="{escape(n)}. Currently building: {escape(', '.join(cfg['hero']['typing']))}.">
-
-<img src="assets/strip-stack.svg" width="100%" alt="Stack">
-
-<img src="assets/stack.svg" width="100%" alt="Stack: {escape(', '.join(i['label'] for i in cfg['stack']))}">
-
-<img src="assets/strip-city.svg" width="100%" alt="Commit city">
-
-<img src="assets/city.svg" width="100%" alt="Commit city: my contribution graph as an isometric city, one building per day, rebuilt daily">
-"""
+    parts = [
+        img(cfg, "hero.svg", f"{n}. Currently building: {', '.join(cfg['hero']['typing'])}."),
+        img(cfg, "strip-stack.svg", "Stack"),
+        img(cfg, "stack.svg", "Stack: " + ", ".join(i["label"] for i in cfg["stack"])),
+        img(cfg, "strip-city.svg", "Commit city"),
+        img(cfg, "city.svg", "Commit city: my contribution graph as an isometric city, one building per day, rebuilt daily"),
+    ]
+    return "<!-- Generated by build/build.py from build/profile.json. Edit those, not this file. -->\n\n" + "\n\n".join(parts) + "\n"
 
 
 def preview(md):
-    html = re.sub(r"<!--.*?-->", "", md, flags=re.S).replace('src="assets/', 'src="../assets/')
+    html = re.sub(r"<!--.*?-->", "", md, flags=re.S).replace('src="assets/', 'src="../assets/').replace('srcset="assets/', 'srcset="../assets/')
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Profile preview</title><style>
 body{{margin:0;font:14px -apple-system,Segoe UI,sans-serif;background:#0d1117;color:#e6edf3}}
@@ -2105,24 +2333,49 @@ body{{margin:0;font:14px -apple-system,Segoe UI,sans-serif;background:#0d1117;co
 </style></head><body><div class="bar">preview / README.md</div><div class="box">{html}</div></body></html>"""
 
 
-def main():
-    with open(os.path.join(HERE, "profile.json"), encoding="utf-8") as fh:
-        cfg = json.load(fh)
-    if "--city" in sys.argv:
+def build_set(cfg, folder, theme, city_only=False):
+    global ASSETS, THEME
+    ASSETS = os.path.join(BASE_ASSETS, folder) if folder else BASE_ASSETS
+    THEME = theme
+    if city_only:
         city(cfg, fetch_calendar(cfg["username"]))
         return
-    print("Building assets:")
-    for name in os.listdir(ASSETS) if os.path.isdir(ASSETS) else []:
-        os.remove(os.path.join(ASSETS, name))
+    os.makedirs(ASSETS, exist_ok=True)
+    for name in os.listdir(ASSETS):
+        if name.endswith(".svg"):
+            os.remove(os.path.join(ASSETS, name))
     hero(cfg)
     st = cfg["strips"]
     strip("strip-stack.svg", "Stack", st[0])
     strip("strip-city.svg", "Commit city", st[1])
     stack(cfg)
     city(cfg, fetch_calendar(cfg["username"]))
+
+
+def main():
+    with open(os.path.join(HERE, "profile.json"), encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    if os.environ.get("THEME"):                      # an explicit THEME overrides the profile, for previews
+        cfg["theme"] = os.environ["THEME"]
+    sets = THEME_SETS[cfg.get("theme", "github")]
+    if "--city" in sys.argv:
+        for folder, theme in sets:
+            build_set(cfg, folder, theme, city_only=True)
+        return
+    print(f"Building assets (theme: {cfg.get('theme', 'github')}):")
+    keep = {f for f, _ in sets if f}
+    for name in os.listdir(BASE_ASSETS) if os.path.isdir(BASE_ASSETS) else []:   # clear sets no longer used
+        path = os.path.join(BASE_ASSETS, name)
+        if os.path.isdir(path) and name not in keep:
+            shutil.rmtree(path)
+        elif name.endswith(".svg") and keep:
+            os.remove(path)
+    for folder, theme in sets:
+        build_set(cfg, folder, theme)
     md = readme(cfg)
-    with open(os.path.join(ROOT, "README.md"), "w", encoding="utf-8") as fh:
-        fh.write(md)
+    if BASE_ASSETS == os.path.join(ROOT, "assets"):
+        with open(os.path.join(ROOT, "README.md"), "w", encoding="utf-8") as fh:
+            fh.write(md)
     with open(os.path.join(HERE, "preview.html"), "w", encoding="utf-8") as fh:
         fh.write(preview(md))
     print("  README.md and build/preview.html written")

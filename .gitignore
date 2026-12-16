@@ -1,2 +1,5 @@
 build/preview.html
 __pycache__/
+build/red/
+build/opts/
+build/themes/

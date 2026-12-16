@@ -28,3 +28,13 @@ GitHub removes CSS, scripts and web fonts from READMEs, but it shows SVG images,
 ## Keeping it clean
 
 The page follows [kill-ai-slop](https://github.com/yetone/kill-ai-slop): no section numbers, no labels that repeat their heading, no graph-paper textures, small text in Space Grotesk sentence case, and mono only for the terminal line.
+
+## Theme
+
+`"theme"` in `build/profile.json` picks the look:
+
+- `auto`: 1-bit Mac for visitors who use GitHub in dark mode, ink on paper for visitors in light mode. Both image sets live in `assets/dark/` and `assets/light/`.
+- `mono`: 1-bit Mac for everyone.
+- `paper`: ink on paper for everyone.
+
+To switch without touching any files: open the repo's **Actions** tab, choose **Switch theme**, click **Run workflow**, pick one, and run it. It rebuilds every image and commits. The daily commit-city rebuild follows whatever theme is set.
