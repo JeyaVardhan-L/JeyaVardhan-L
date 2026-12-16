@@ -600,12 +600,23 @@ def launch_scene(s, x0, y0, W, H, P=4):
     # ground: dark shore that sinks into the page
     for x in range(gw):
         for y in range(shore, gh):
-            p.set(x, y, "#0d1522")
-        p.set(x, shore, "#1b2a40")
-    for y in range(shore + 3, gh):     # the shore fades into the page in clean solid rows, no speckle
-        t = (y - shore - 2) / (gh - shore - 2)
-        for x in range(gw):
-            p.set(x, y, mix("#0d1522", C["panel"], min(1.0, t * 1.3)))
+            p.set(x, y, "#132033" if y < shore + 4 else "#101a29")
+        p.set(x, shore, "#22364f")
+    # the base breaks into stepped blocks, like contribution squares falling away, not a straight edge
+    B = 3                                  # block size, in scene pixels
+    brnd = np.random.default_rng(14)
+    edge0 = shore + 5
+    for bx in range(0, gw, B):
+        depth = edge0 + B * int(brnd.choice([0, 1, 1, 2, 2, 3]))
+        for y in range(depth, gh):
+            for x in range(bx, min(gw, bx + B)):
+                p.set(x, y, C["panel"])
+        for k in range(1, 3):                # a few loose blocks just under the edge
+            if brnd.random() < 0.35 / k:
+                yy = depth + (k - 1) * B + (B if brnd.random() < 0.5 else 0)
+                for y in range(yy, min(gh, yy + B - 1)):
+                    for x in range(bx, min(gw, bx + B - 1)):
+                        p.set(x, y, "#16263b" if k == 1 else "#111c2b")
 
     # launch complex: tower with lattice, gantry arm, pad, hangar, water tower
     tx, pad = 34, shore
