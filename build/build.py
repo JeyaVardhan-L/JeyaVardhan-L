@@ -222,21 +222,6 @@ def divider(num, title):
     s.save(f"divider-{num}.svg")
 
 
-def stack(cfg):
-    """A small, quiet panel: what I use, without making a show of it."""
-    W, H = 1000, 112
-    groups = cfg["stack"]
-    s = Svg(W, H, "Toolbox. " + ". ".join(f'{g["label"]}: {", ".join(g["items"])}' for g in groups))
-    s.add(f'<rect x="0.5" y="0.5" width="{W-1}" height="{H-1}" rx="10" fill="{C["panel"]}" stroke="{C["edge"]}"/>')
-    s.text(28, 32, "Toolbox", "mono", 10, 500, fill=C["faint"], ls=1.6, upper=True)
-    for i, g in enumerate(groups):
-        x, y = 28 + (i % 2) * 486, 62 + (i // 2) * 28
-        s.add(f'<rect x="{x}" y="{y-7}" width="4" height="4" fill="{C["accent"]}" opacity="0.7"/>')
-        s.text(x + 14, y, g["label"], "mono", 10, 500, fill=C["muted"], ls=1.3, upper=True)
-        s.text(x + 120, y, "  ·  ".join(g["items"]), "mono", 12, fill=C["ink2"])
-    s.save("stack.svg")
-
-
 def slug(t):
     return re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-")
 
@@ -1061,7 +1046,73 @@ def launch_squares(s, x0, y0, W, H, cell=10):
     s.add("</g>")
 
 
-SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares}
+def stack_scene(s, x0, y0, W, H, P=5):
+    """A header for the stack: blocks fall one by one and stack into columns, hold, clear, again."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.rect(0, 0, gw, gh, "#0d1117")
+    for yy in range(1, gh, 4):                 # a faint grid of empty contribution squares behind
+        for xx in range(int(gw * 0.26), gw - 1, 4):
+            p.rect(xx, yy, 3, 3, "#121821")
+    p.rect(int(gw * 0.26), gh - 1, gw - int(gw * 0.26), 1, "#1b2a40")   # the floor
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}')
+    rnd = np.random.default_rng(42)
+    T = 9.0
+    cols = list(range(int(gw * 0.27), gw - 4, 4))
+    palette = ["#0e4429", "#006d32", "#26a641", "#39d353", "#1f6feb", "#4493f8"]
+    blocks = []
+    for c in cols:
+        hgt = int(rnd.integers(1, 6))
+        for k in range(hgt):
+            blocks.append((c, gh - 1 - 4 * (k + 1), k))
+    order = rnd.permutation(len(blocks))
+    s.css.add(f"@keyframes drop{{0%{{transform:translateY(-{H}px);opacity:0}}1%{{opacity:1}}"
+              f"6%{{transform:translateY(0);opacity:1}}82%{{transform:translateY(0);opacity:1}}88%,100%{{transform:translateY(0);opacity:0}}}}"
+              f".drop{{opacity:0;animation:drop {T}s cubic-bezier(.5,0,.75,0) infinite both}}"
+              "@media (prefers-reduced-motion:reduce){.drop{opacity:1}}")
+    out = []
+    for rank, idx in enumerate(order):
+        c, r, k = blocks[idx]
+        col = palette[min(len(palette) - 1, k + int(rnd.integers(0, 3)))]
+        d = rank / len(blocks) * 3.6            # blocks land over the first ~3.6 s, in random order
+        out.append(f'<rect class="a drop" style="animation-delay:{d:.2f}s" x="{x0+c*P}" y="{y0+r*P}" '
+                   f'width="{3*P}" height="{3*P}" rx="2" fill="{col}"/>')
+    s.add("".join(out) + "</g>")
+
+
+def load_icon(slug):
+    with open(os.path.join(HERE, "icons", f"{slug}.svg"), encoding="utf-8") as fh:
+        return re.search(r'<path d="([^"]+)"', fh.read()).group(1)
+
+
+def stack(cfg):
+    """Your tools as blocks with their logos, flipping in one by one, then holding."""
+    items = cfg["stack"]
+    W, pad = 1000, 36
+    tile, top = 112, 64
+    gap = (W - 2 * pad - len(items) * tile) / max(1, len(items) - 1)
+    H = top + tile + 30
+    s = Svg(W, H, "Stack: " + ", ".join(i["label"] for i in items))
+    s.panel()
+    s.add(f'<rect x="{pad}" y="27" width="10" height="10" rx="2" fill="{C["accent"]}"/>')
+    s.text(pad + 18, 36, "stack", "mono", 13, 500, fill=C["ink"])
+    s.text(pad + 70, 36, f"ls ~/stack | wc -l   {len(items)}", "mono", 11.5, fill=C["faint"])
+    T = 10.0
+    s.css.add(f"@keyframes flip{{0%{{transform:scaleX(0)}}5%{{transform:scaleX(1)}}90%{{transform:scaleX(1)}}95%,100%{{transform:scaleX(0)}}}}"
+              f".flip{{animation:flip {T}s cubic-bezier(.2,.7,.2,1) infinite both}}")
+    for i, it in enumerate(items):
+        x = pad + i * (tile + gap)
+        cx = x + tile / 2
+        sc = 44 / 24
+        s.add(f'<g class="a flip" style="transform-origin:{cx:.1f}px {top + tile/2:.1f}px;animation-delay:{i*0.18:.2f}s">'
+              f'<rect x="{x:.1f}" y="{top}" width="{tile}" height="{tile}" rx="12" fill="{C["card"]}" stroke="{C["edge"]}"/>'
+              f'<path d="{load_icon(it["icon"])}" fill="{it["color"]}" transform="translate({cx - 22:.1f} {top + 18}) scale({sc:.4f})"/>')
+        s.text(cx, top + tile - 18, it["label"], "mono", 11, 500, fill=C["muted"], ls=1, anchor="middle", upper=True)
+        s.add("</g>")
+    s.save("stack.svg")
+
+
+SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene}
 
 
 import numpy as np
@@ -1420,28 +1471,18 @@ def footer(cfg):
 
 
 def readme(cfg):
-    n, u = cfg["name"], cfg["username"]
-    cards = "\n".join(
-        f'<a href="https://github.com/{u}/{p["repo"]}"><img src="assets/project-{i}.svg" width="49%" '
-        f'alt="{escape(p["name"])}: {escape(p["blurb"])}"></a>' for i, p in enumerate(cfg["projects"], 1))
-    stack_alt = "; ".join(g["label"] + ": " + ", ".join(g["items"]) for g in cfg["stack"])
+    n = cfg["name"]
     return f"""<!-- Generated by build/build.py from build/profile.json. Edit those, not this file. -->
 
 <img src="assets/hero.svg" width="100%" alt="{escape(n)}. Currently building: {escape(', '.join(cfg['hero']['typing']))}.">
 
-<img src="assets/strip-01.svg" width="100%" alt="01 · Projects">
+<img src="assets/strip-01.svg" width="100%" alt="01 · Stack">
 
-<p align="center">
-{cards}
-</p>
-
-<a href="https://github.com/{u}?tab=repositories"><img src="assets/project-more.svg" width="100%" alt="Also: {escape(', '.join(cfg['more']['items']))}. All repositories."></a>
+<img src="assets/stack.svg" width="100%" alt="Stack: {escape(', '.join(i['label'] for i in cfg['stack']))}">
 
 <img src="assets/strip-02.svg" width="100%" alt="02 · Commit city">
 
 <img src="assets/city.svg" width="100%" alt="Commit city: my contribution graph as an isometric city, one building per day, rebuilt daily">
-
-<img src="assets/stack.svg" width="100%" alt="Toolbox: {escape(stack_alt)}">
 """
 
 
@@ -1467,13 +1508,10 @@ def main():
         os.remove(os.path.join(ASSETS, name))
     hero(cfg)
     st = cfg["strips"]
-    strip("strip-01.svg", "01", "Projects", st[0])
+    strip("strip-01.svg", "01", "Stack", st[0])
     strip("strip-02.svg", "02", "Commit city", st[1])
-    for i, p in enumerate(cfg["projects"], 1):
-        project_card(cfg, p, i)
-    more_row(cfg)
-    city(cfg, fetch_calendar(cfg["username"]))
     stack(cfg)
+    city(cfg, fetch_calendar(cfg["username"]))
     md = readme(cfg)
     with open(os.path.join(ROOT, "README.md"), "w", encoding="utf-8") as fh:
         fh.write(md)

@@ -16,40 +16,14 @@
     "scene": "launch",
     "name_grid": "JEY"
   },
-  "strips": ["pcb", "skyline"],
-  "projects": [
-    {
-      "name": "ForgeShell",
-      "repo": "ForgeShell",
-      "blurb": "A resource-aware Unix shell in C: pipelines, job control and live /proc process monitoring.",
-      "tags": [["C", "blue"], ["Linux", "gray"]]
-    },
-    {
-      "name": "AutoNav",
-      "repo": "Baseline_tests_for_AutoNav",
-      "blurb": "A reproducible study: can LiDAR odometry keep up with a 10 Hz sensor's 100 ms deadline?",
-      "tags": [["Python", "green"], ["LiDAR", "purple"]]
-    }
-  ],
-  "more": {
-    "items": ["Batcave Cloud", "TVC Rocket", "Flight Telemetry", "Robo Soccerbot", "Drone Pathfinder"]
-  },
+  "strips": ["stack", "skyline"],
   "stack": [
-    {
-      "label": "Languages",
-      "items": ["C", "C++", "Python", "C#"]
-    },
-    {
-      "label": "Robotics",
-      "items": ["ROS", "STM32", "Sensor fusion", "LiDAR"]
-    },
-    {
-      "label": "Systems",
-      "items": ["Linux", "System calls", "Git"]
-    },
-    {
-      "label": "Also",
-      "items": ["Unity", "AR / VR", "YOLO"]
-    }
+    { "label": "C", "icon": "c", "color": "#a8b9cc" },
+    { "label": "C++", "icon": "cplusplus", "color": "#6295cb" },
+    { "label": "Python", "icon": "python", "color": "#5a9fd4" },
+    { "label": "ROS", "icon": "ros", "color": "#9fb3d1" },
+    { "label": "Linux", "icon": "linux", "color": "#fcc624" },
+    { "label": "STM32", "icon": "stmicroelectronics", "color": "#3cb4e6" },
+    { "label": "Git", "icon": "git", "color": "#f05032" }
   ]
 }

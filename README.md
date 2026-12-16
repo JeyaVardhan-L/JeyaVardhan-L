@@ -2,17 +2,10 @@
 
 <img src="assets/hero.svg" width="100%" alt="Lekkala Jeyavardhan. Currently building: a Unix shell in C, a personal cloud server, a rocket that steers itself, a LiDAR odometry study.">
 
-<img src="assets/strip-01.svg" width="100%" alt="01 · Projects">
+<img src="assets/strip-01.svg" width="100%" alt="01 · Stack">
 
-<p align="center">
-<a href="https://github.com/JeyaVardhan-L/ForgeShell"><img src="assets/project-1.svg" width="49%" alt="ForgeShell: A resource-aware Unix shell in C: pipelines, job control and live /proc process monitoring."></a>
-<a href="https://github.com/JeyaVardhan-L/Baseline_tests_for_AutoNav"><img src="assets/project-2.svg" width="49%" alt="AutoNav: A reproducible study: can LiDAR odometry keep up with a 10 Hz sensor's 100 ms deadline?"></a>
-</p>
-
-<a href="https://github.com/JeyaVardhan-L?tab=repositories"><img src="assets/project-more.svg" width="100%" alt="Also: Batcave Cloud, TVC Rocket, Flight Telemetry, Robo Soccerbot, Drone Pathfinder. All repositories."></a>
+<img src="assets/stack.svg" width="100%" alt="Stack: C, C++, Python, ROS, Linux, STM32, Git">
 
 <img src="assets/strip-02.svg" width="100%" alt="02 · Commit city">
 
 <img src="assets/city.svg" width="100%" alt="Commit city: my contribution graph as an isometric city, one building per day, rebuilt daily">
-
-<img src="assets/stack.svg" width="100%" alt="Toolbox: Languages: C, C++, Python, C#; Robotics: ROS, STM32, Sensor fusion, LiDAR; Systems: Linux, System calls, Git; Also: Unity, AR / VR, YOLO">
