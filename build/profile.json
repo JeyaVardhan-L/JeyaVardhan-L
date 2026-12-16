@@ -8,15 +8,14 @@
     "square_crop": [46, 46, 194, 194]
   },
   "hero": {
-    "eyebrow": "Field notes  ·  India",
     "name_line": "Lekkala *Jeyavardhan*",
     "prompt": "$ now building ",
     "typing": ["a Unix shell in C", "a personal cloud server", "a rocket that steers itself", "a LiDAR odometry study"],
-    "meta": "India  ·  Systems  ·  Embedded  ·  Robotics",
+    "meta": "India · systems, embedded and robotics",
     "scene": "launch",
     "name_grid": "JEY"
   },
-  "strips": ["stack", "skyline"],
+  "strips": ["orbit2", "skyline"],
   "stack": [
     { "label": "C", "icon": "c", "color": "#a8b9cc" },
     { "label": "C++", "icon": "cplusplus", "color": "#6295cb" },

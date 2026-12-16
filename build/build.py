@@ -34,7 +34,9 @@ FONT_FILES = {
     ("serif", 500, "italic"): "SourceSerif4-MediumItalic.ttf",
     ("mono", 400, "normal"): "JetBrainsMono-Regular.ttf",
     ("mono", 500, "normal"): "JetBrainsMono-Medium.ttf",
-    ("display", 700, "normal"): "SpaceGrotesk-Bold.ttf",   # the name
+    ("display", 700, "normal"): "SpaceGrotesk-Bold.ttf",   # the name and headings
+    ("display", 500, "normal"): "SpaceGrotesk-500.ttf",    # labels
+    ("display", 400, "normal"): "SpaceGrotesk-400.ttf",    # small text
 }
 FAMILY = {
     "serif": "FSerif, 'Source Serif 4', Georgia, serif",
@@ -144,7 +146,7 @@ class Svg:
         self.add(f'<text x="{x}" y="{y}" class="s" font-size="{size}" font-weight="{weight}" '
                  f'fill="{fill}" letter-spacing="-0.01em">{"".join(spans)}</text>')
 
-    def panel(self, grid=True, r=12):
+    def panel(self, grid=False, r=12):
         self.add(f'<rect x="0.5" y="0.5" width="{self.w-1}" height="{self.h-1}" rx="{r}" fill="{C["panel"]}" stroke="{C["edge"]}"/>')
         if grid:
             self.defs.append(f'<pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">'
@@ -353,12 +355,12 @@ def hills(p, base, amp, freq, phase, colour, rim=None):
             p.set(x, top, rim)
 
 
-def stars(s, p, P, x0, y0, n, ymax, seed, twinkle=0.4):
+def stars(s, p, P, x0, y0, n, ymax, seed, twinkle=0.4, xmin=0):
     rnd = np.random.default_rng(seed)
     s.css.add("@keyframes tw{0%,100%{opacity:.15}50%{opacity:1}}.tw{animation:tw 3s steps(4) infinite}")
     out = []
     for _ in range(n):
-        x, y = rnd.integers(0, p.gw), rnd.integers(0, ymax)
+        x, y = rnd.integers(xmin, p.gw), rnd.integers(0, ymax)
         col = PX["white"] if rnd.random() < 0.7 else PX["pink"]
         if rnd.random() < twinkle:
             out.append(f'<rect class="a tw" style="animation-delay:-{rnd.random()*3:.1f}s;animation-duration:{2+rnd.random()*3:.1f}s" '
@@ -760,7 +762,7 @@ def skyline_scene(s, x0, y0, W, H, P=5):
             p.rect(x + bw // 2, gh - bh - 3, 1, 3, PX["steel"])
             lights.append((x + bw // 2, gh - bh - 4, "antenna"))
         x += bw + int(rnd.integers(0, 2))
-    star_svg = stars(s, p, P, x0, y0, 18, 6, seed=31, twinkle=0.5)
+    star_svg = stars(s, p, P, x0, y0, 18, 6, seed=31, twinkle=0.5, xmin=int(gw * 0.22))
     p.fade(l=0.25, r=0.1, t=0.2, seed=5)
     s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
     s.css.add("@keyframes win{0%,100%{opacity:.2}50%{opacity:1}}.win{animation:win 3.4s steps(3) infinite}"
@@ -1090,7 +1092,7 @@ def stack(cfg):
         cx = step * (i + 0.5)
         s.add(f'<g class="a rise" style="animation-delay:{0.15 + i*0.12:.2f}s">'
               f'<path d="{load_icon(it["icon"])}" fill="{it["color"]}" transform="translate({cx - size/2:.1f} 22) scale({size/24:.4f})"/>')
-        s.text(cx, 92, it["label"], "mono", 11, 500, fill=C["muted"], ls=1, anchor="middle", upper=True)
+        s.text(cx, 92, it["label"], "display", 13, 500, fill=C["muted"], anchor="middle")
         s.add("</g>")
     s.save("stack.svg")
 
@@ -1317,7 +1319,7 @@ def orbit2_scene(s, x0, y0, W, H, P=5):
                 p.set(x, y, PX["blue2"])                                  # thin atmosphere
             elif d <= pr + 3:
                 p.set(x, y, mix(PX["blue3"], p.get(x, y) or PX["void"], 0.4))
-    star_svg = stars(s, p, P, x0, y0, 30, gh - 6, seed=31, twinkle=0.5)
+    star_svg = stars(s, p, P, x0, y0, 30, gh - 6, seed=31, twinkle=0.5, xmin=int(gw * 0.22))
     p.fade(l=0.25, r=0.1, t=0.2, seed=5)
     s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
     _lights(s, x0, y0, P, lights, rnd)
@@ -1408,7 +1410,7 @@ def workbench_scene(s, x0, y0, W, H, P=5):
     lx = int(gw * 0.88)                                   # desk lamp
     p.rect(lx, desk - 1, 5, 1, PX["steel"]); p.rect(lx + 2, desk - 9, 1, 8, PX["steel"])
     p.rect(lx - 2, desk - 10, 6, 2, PX["grey2"])
-    star_svg = stars(s, p, P, x0, y0, 14, 5, seed=31, twinkle=0.5)
+    star_svg = stars(s, p, P, x0, y0, 14, 5, seed=31, twinkle=0.5, xmin=int(gw * 0.22))
     p.fade(l=0.25, r=0.1, t=0.2, seed=5)
     s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
     # code lines scrolling up the screen
@@ -1453,7 +1455,7 @@ def radar_scene(s, x0, y0, W, H, P=5):
         for j, ch in enumerate(row):
             if ch == "w":
                 p.set(dx - 3 + j, dy - 3 + i, PX["grey"])
-    star_svg = stars(s, p, P, x0, y0, 20, gh - 8, seed=31, twinkle=0.5)
+    star_svg = stars(s, p, P, x0, y0, 20, gh - 8, seed=31, twinkle=0.5, xmin=int(gw * 0.22))
     p.fade(l=0.25, r=0.1, t=0.2, seed=5)
     s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
     cx, cy = x0 + dx * P + 2, y0 + (dy - 2) * P
@@ -1473,7 +1475,98 @@ def radar_scene(s, x0, y0, W, H, P=5):
     s.add("</g>")
 
 
-SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene, "terminal": terminal_scene, "scope": scope_scene, "keys": keys_scene, "drone": drone_scene, "orbit": orbit_scene, "racks": racks_scene, "orbit2": orbit2_scene, "cave_racks": cave_racks_scene, "workbench": workbench_scene, "radar": radar_scene}
+def rover_night_scene(s, x0, y0, W, H, P=5):
+    """A rover crossing rough ground at night; its LiDAR sweeps and the terrain lights up behind the beam."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    tops = [int(round(gh - 6 - 1.8 * np.sin(x / 8) - np.sin(x / 3.7 + 1))) for x in range(gw)]
+    rnd = np.random.default_rng(9)
+    for x in range(gw):
+        for y in range(tops[x], gh):
+            p.set(x, y, PX["hill2"])
+        p.set(x, tops[x], PX["blue3"])
+    for _ in range(10):                                    # rocks
+        rx_ = int(rnd.integers(int(gw * 0.3), gw - 4))
+        p.rect(rx_, tops[rx_] - 1, 2, 1, PX["hill1"])
+    star_svg = stars(s, p, P, x0, y0, 22, gh - 9, seed=31, twinkle=0.5, xmin=int(gw * 0.22))
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    T = 4.0
+    s.css.add(f"@keyframes ping2{{0%{{opacity:1}}30%{{opacity:.15}}100%{{opacity:.15}}}}.ping2{{animation:ping2 {T}s linear infinite}}"
+              f"@keyframes sweep3{{from{{transform:translateX(0)}}to{{transform:translateX({int(gw*0.7)*P}px)}}}}"
+              f".sweep3{{animation:sweep3 {T}s steps({int(gw*0.7)}) infinite}}")
+    for x in range(int(gw * 0.3), gw):
+        frac = (x - gw * 0.3) / (gw * 0.7)
+        s.add(f'<rect class="a ping2" style="animation-delay:{frac*T - T:.2f}s" x="{x0+x*P}" y="{y0+(tops[x]-1)*P}" '
+              f'width="{P}" height="{P}" fill="{PX["blue"] if x % 3 else PX["sky"]}" opacity=".15"/>')
+    beam = "".join(f'<rect x="{x0+int(gw*0.3)*P}" y="{y0+j*P}" width="{P}" height="{P}" fill="{PX["blue"]}" opacity="{0.1+0.5*j/gh:.2f}"/>'
+                   for j in range(3, gh - 4))
+    s.add(f'<g class="a sweep3">{beam}</g>')
+    rx = int(gw * 0.26)
+    s.add(sprite_svg(ROVER, {"R": "blue", "g": "grey", "o": "grey2"}, P, x0 + rx * P, y0 + (tops[rx + 4] - len(ROVER)) * P))
+    s.css.add("@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:.1}}.blink{animation:blink 1.2s steps(1) infinite}")
+    s.add(f'<rect class="a blink" x="{x0+(rx+4)*P}" y="{y0+(tops[rx+4]-len(ROVER))*P}" width="{2*P}" height="{P}" fill="{PX["green"]}"/>')
+    s.add("</g>")
+
+
+def observatory_scene(s, x0, y0, W, H, P=5):
+    """An observatory on a ridge at night; its slit glows and a telescope tracks slowly across the sky."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    hills(p, gh - 5, 3, 0.045, 1.4, PX["hill1"], PX["blue3"])
+    hills(p, gh - 1, 2, 0.09, 3.5, PX["hill2"], None)
+    ox, oy, r = int(gw * 0.62), gh - 9, 7                  # dome
+    for y in range(oy - r, oy + 1):
+        for x in range(ox - r, ox + r + 1):
+            if (x - ox) ** 2 + (y - oy) ** 2 <= r * r:
+                p.set(x, y, "#2a3646" if x < ox else "#212b38")
+    p.rect(ox - r - 1, oy, 2 * r + 3, 5, "#1b2430")
+    p.rect(ox - 1, oy - r, 2, r, "#0b1624")                # the slit
+    for k in range(3):
+        p.set(ox - r + 2 + k * 5, oy + 2, PX["yellow"])
+    star_svg = stars(s, p, P, x0, y0, 34, gh - 10, seed=31, twinkle=0.55, xmin=int(gw * 0.22))
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    s.css.add("@keyframes slit{0%,100%{opacity:.35}50%{opacity:.8}}.slit{animation:slit 4s ease-in-out infinite}"
+              "@keyframes track{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}.track{animation:track 12s ease-in-out infinite}")
+    s.add(f'<rect class="a slit" x="{x0+(ox-1)*P}" y="{y0+(oy-r)*P}" width="{2*P}" height="{r*P}" fill="{PX["blue"]}" opacity=".5"/>')
+    cx, cy = x0 + ox * P, y0 + (oy - 2) * P
+    s.add(f'<g class="a track" style="transform-origin:{cx}px {cy}px">'
+          f'<rect x="{cx-P/2}" y="{cy-9*P}" width="{P}" height="{7*P}" fill="{PX["grey"]}"/>'
+          f'<line x1="{cx}" y1="{cy-9*P}" x2="{cx}" y2="{cy-60*P}" stroke="{PX["sky"]}" stroke-width="1" opacity=".18"/></g>')
+    s.add("</g>")
+
+
+def dishes_scene(s, x0, y0, W, H, P=5):
+    """A row of radio dishes on a plain, turning together; a signal pulses down from a satellite overhead."""
+    gw, gh = W // P, H // P
+    p = Pix(gw, gh)
+    p.sky(SKY, 0, gh)
+    ground = gh - 3
+    p.rect(0, ground, gw, 3, PX["hill2"]); p.rect(0, ground, gw, 1, PX["blue3"])
+    star_svg = stars(s, p, P, x0, y0, 28, gh - 10, seed=31, twinkle=0.5, xmin=int(gw * 0.22))
+    p.fade(l=0.25, r=0.1, t=0.2, seed=5)
+    s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
+    s.css.add("@keyframes turn{0%,100%{transform:rotate(-18deg)}50%{transform:rotate(18deg)}}.turn{animation:turn 9s ease-in-out infinite}"
+              "@keyframes pulse{0%{transform:translateY(0);opacity:0}10%{opacity:1}80%{opacity:1}100%{transform:translateY(55px);opacity:0}}"
+              ".pulse{animation:pulse 2.2s linear infinite}")
+    dish = ["w.......w", ".w.....w.", "..wwwww.."]
+    xs = [int(gw * f) for f in (0.34, 0.48, 0.62, 0.76, 0.9)]
+    for i, dx in enumerate(xs):
+        s.add(f'<rect x="{x0+dx*P}" y="{y0+(ground-5)*P}" width="{P}" height="{5*P}" fill="{PX["steel"]}"/>')
+        cx, cy = x0 + dx * P + P / 2, y0 + (ground - 5) * P
+        s.add(f'<g class="a turn" style="transform-origin:{cx}px {cy}px;animation-delay:-{i*0.25:.2f}s">'
+              f'{sprite_svg(dish, {"w": "grey"}, P, x0 + (dx - 4) * P, y0 + (ground - 8) * P)}</g>')
+    sx = x0 + int(gw * 0.62) * P
+    s.add(sprite_svg(["bb.w.bb", "bbwwwbb", "bb.w.bb"], {"b": "blue", "w": "white"}, P, sx - 3 * P, y0 + 1 * P))
+    for i in range(3):
+        s.add(f'<rect class="a pulse" style="animation-delay:{i*0.73:.2f}s" x="{sx}" y="{y0+5*P}" width="{P}" height="{2*P}" fill="{PX["green"]}"/>')
+    s.add("</g>")
+
+
+SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares, "stack": stack_scene, "terminal": terminal_scene, "scope": scope_scene, "keys": keys_scene, "drone": drone_scene, "orbit": orbit_scene, "racks": racks_scene, "orbit2": orbit2_scene, "cave_racks": cave_racks_scene, "workbench": workbench_scene, "radar": radar_scene, "rover_night": rover_night_scene, "observatory": observatory_scene, "dishes": dishes_scene}
 
 
 import numpy as np
@@ -1632,7 +1725,6 @@ def hero(cfg):
     y0 = 310
     side = square_avatar(s, cfg, 40, y0)
     x = 40 + side + 36
-    s.text(x, y0 + 30, h["eyebrow"], "mono", 12, 500, fill=C["muted"], ls=2.2, upper=True)
     # the name, in Space Grotesk Bold
     size = 58
     while fnt("display", 700).width(h["name_line"].replace("*", ""), size, -0.02 * size) > W - x - 40:
@@ -1642,20 +1734,16 @@ def hero(cfg):
     s.add(f'<text x="{x}" y="{y0 + 122}" class="d" font-size="{size}" font-weight="700" letter-spacing="{-0.02*size:.2f}">{spans}</text>')
     s.add(f'<line x1="{x}" x2="{W-40}" y1="{y0 + 154}" y2="{y0 + 154}" stroke="{C["edge"]}"/>')
     typer(s, x, y0 + 200, h["prompt"], h["typing"])
-    s.text(x, y0 + side - 4, h["meta"], "mono", 10.5, fill=C["faint"], ls=1.4, upper=True)
+    s.text(x, y0 + side - 4, h["meta"], "display", 13, fill=C["muted"])
     s.save("hero.svg")
 
 
-def strip(name, num, title, spec, H=110):
+def strip(name, title, spec, H=110):
+    """A section header: a pixel scene, with the section's name set plainly over its dark left edge."""
     W = 1000
-    s = Svg(W, H, f"{num} · {title}")
+    s = Svg(W, H, title)
     SCENES[spec](s, 0, 0, W, H)
-    label = f"{num}  ·  {title.upper()}"
-    lw = fnt("mono", 500).width(label, 12, 1.4)
-    s.add(f'<rect x="16" y="{H/2-16}" width="{lw+32:.1f}" height="32" rx="6" fill="{C["panel"]}" stroke="{C["edge"]}"/>')
-    s.used.add(("mono", 500, "normal"))
-    s.add(f'<text x="32" y="{H/2+4.5}" class="m" font-size="12" font-weight="500" letter-spacing="1.4" '
-          f'fill="{C["muted"]}"><tspan fill="{C["accent"]}">{num}</tspan>  ·  {escape(title.upper())}</text>')
+    s.text(4, H / 2 + 8, title, "display", 24, 700, fill=C["ink"], ls=-0.4)
     s.save(name)
 
 
@@ -1750,10 +1838,9 @@ def city(cfg, days):
     H = int(oy + weeks * U[1] + 7 * V[1] + 60)
     s = Svg(W, H, f"Commit city: {total} contributions in the last year, one building per day.")
     s.panel()
-    s.text(36, 44, "Commit city", "mono", 11, 500, fill=C["accent"], ls=1.6, upper=True)
-    s.text(36, 66, f"{total:,} contributions in the last year. One building per day.", "serif", 15, style="italic", fill=C["ink2"])
+    s.text(36, 52, f"{total:,} contributions in the last year, one building per day.", "display", 15, 500, fill=C["ink2"])
     for i, col in enumerate(CITY):
-        s.add(f'<rect x="{W-36-(5-i)*16}" y="56" width="10" height="10" fill="{col}"/>')
+        s.add(f'<rect x="{W-36-(5-i)*16}" y="42" width="10" height="10" rx="2" fill="{col}"/>')
     O = np.array([ox, oy])
     pts = lambda arr: " ".join(f"{p[0]:.1f},{p[1]:.1f}" for p in arr)
     rnd = np.random.default_rng(3)
@@ -1813,7 +1900,7 @@ def city(cfg, days):
                 P = O + d["week"] * U + 7.9 * V
                 s.text(P[0], P[1] + 6, datetime.date.fromisoformat(d["date"]).strftime("%b"), "mono", 10, fill=C["muted"], ls=1, upper=True)
             last = m
-    s.text(W - 36, H - 22, f"Rebuilt daily from github.com/{cfg['username']}", "mono", 10, fill=C["faint"], ls=1.2, anchor="end", upper=True)
+    s.text(W - 36, H - 22, f"Rebuilt daily from github.com/{cfg['username']}", "display", 12, fill=C["faint"], anchor="end")
     s.save("city.svg")
 
 
@@ -1837,11 +1924,11 @@ def readme(cfg):
 
 <img src="assets/hero.svg" width="100%" alt="{escape(n)}. Currently building: {escape(', '.join(cfg['hero']['typing']))}.">
 
-<img src="assets/divider-01.svg" width="100%" alt="01 · Stack">
+<img src="assets/strip-stack.svg" width="100%" alt="Stack">
 
 <img src="assets/stack.svg" width="100%" alt="Stack: {escape(', '.join(i['label'] for i in cfg['stack']))}">
 
-<img src="assets/divider-02.svg" width="100%" alt="02 · Commit city">
+<img src="assets/strip-city.svg" width="100%" alt="Commit city">
 
 <img src="assets/city.svg" width="100%" alt="Commit city: my contribution graph as an isometric city, one building per day, rebuilt daily">
 """
@@ -1868,8 +1955,9 @@ def main():
     for name in os.listdir(ASSETS) if os.path.isdir(ASSETS) else []:
         os.remove(os.path.join(ASSETS, name))
     hero(cfg)
-    divider("01", "Stack")
-    divider("02", "Commit city")
+    st = cfg["strips"]
+    strip("strip-stack.svg", "Stack", st[0])
+    strip("strip-city.svg", "Commit city", st[1])
     stack(cfg)
     city(cfg, fetch_calendar(cfg["username"]))
     md = readme(cfg)

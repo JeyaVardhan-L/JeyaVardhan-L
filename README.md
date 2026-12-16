@@ -2,10 +2,10 @@
 
 <img src="assets/hero.svg" width="100%" alt="Lekkala Jeyavardhan. Currently building: a Unix shell in C, a personal cloud server, a rocket that steers itself, a LiDAR odometry study.">
 
-<img src="assets/divider-01.svg" width="100%" alt="01 · Stack">
+<img src="assets/strip-stack.svg" width="100%" alt="Stack">
 
 <img src="assets/stack.svg" width="100%" alt="Stack: C, C++, Python, ROS, Linux, STM32, Git">
 
-<img src="assets/divider-02.svg" width="100%" alt="02 · Commit city">
+<img src="assets/strip-city.svg" width="100%" alt="Commit city">
 
 <img src="assets/city.svg" width="100%" alt="Commit city: my contribution graph as an isometric city, one building per day, rebuilt daily">
