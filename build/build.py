@@ -8,7 +8,7 @@ GitHub strips CSS, scripts and web fonts from READMEs, but it shows SVG images, 
 can carry its own fonts, styles and animations. So every block here is an SVG with
 Source Serif 4 and JetBrains Mono embedded (subset), animated with CSS and SMIL.
 """
-import base64, datetime, io, json, os, re, shutil, sys, urllib.request
+import base64, datetime, io, json, os, random, re, shutil, sys, urllib.request
 from xml.sax.saxutils import escape
 from fontTools.ttLib import TTFont
 from fontTools import subset
@@ -104,16 +104,32 @@ def _is_green(h):
     return 0.22 <= hh <= 0.45 and ss > 0.25
 
 
-MONO_FIRE = {"fff8e6", "e3b341", "f0883e", "bd561d", "7a3412"}
+MONO_FIRE = {"fff8e6", "e3b341", "f0883e", "bd561d", "7a3412", "fff1c2"}
+
+
+def _keep_light(h, rnd):
+    """In the strips: red lights always keep their colour; other bright coloured lights, about one in six."""
+    hh, ll, ss = colorsys.rgb_to_hls(*_rgb(h))
+    if (hh < 0.03 or hh > 0.96) and ss > 0.3 and ll > 0.25:   # red, including dimmer red windows
+        return True
+    if ss < 0.45 or ll < 0.35:
+        return False
+    return rnd.random() < 0.17
 
 
 def to_mono(svg, name=""):
     """1-bit Mac: every colour becomes a grey of the same brightness, except the contribution greens
-    (the city and the emblem) and the rocket's fire."""
+    (the city and the emblem), the fire, the blue stack logos, and a few lights in the strips."""
+    rnd = random.Random(name)
+
     def f(h):
         if name in ("city.svg", "hero.svg") and _is_green(h):   # contribution squares: city and the emblem
             return "#" + h
-        if name == "hero.svg" and h in MONO_FIRE:                  # the rocket's flame and pad glow
+        if name == "hero.svg" and h in MONO_FIRE:                  # the rocket's flame, pad glow, emblem fire
+            return "#" + h
+        if name == "stack.svg" and h == "4493f8":                  # the stack logos stay blue
+            return "#" + h
+        if name.startswith("strip-") and _keep_light(h, rnd):       # a few lights keep their colour
             return "#" + h
         if h in ("4493f8", "79c0ff"):                 # the accent becomes plain white
             return "#e6edf3"
@@ -128,8 +144,14 @@ PAPER_GREENS = {"0e4429": "#9be9a8", "006d32": "#40c463", "26a641": "#30a14e", "
 
 def to_paper(svg, name=""):
     """Ink on paper: brightness is inverted into greys, one ink-blue accent, and pale light-mode
-    greens for the contribution city."""
+    greens for the contribution city. The fire and a few strip lights keep their colour."""
+    rnd = random.Random(name)
+
     def f(h):
+        if name == "hero.svg" and h in MONO_FIRE:
+            return "#" + h
+        if name.startswith("strip-") and _keep_light(h, rnd):
+            return "#" + h
         if h in ("4493f8", "79c0ff"):
             return "#2b4cf2"
         if name == "city.svg" and _is_green(h):
@@ -1743,7 +1765,8 @@ def datacenter_scene(s, x0, y0, W, H, P=5):
     for wy in (bt + 3, bt + 6):                         # a band of windows, mostly dark
         for wx in range(bx + 2, bx + bw - 2, 3):
             if rnd.random() < 0.35:
-                c = PX["blue"] if rnd.random() < 0.6 else PX["green"]
+                r_ = rnd.random()
+                c = PX["blue"] if r_ < 0.5 else (PX["green"] if r_ < 0.75 else PX["red"])
                 if rnd.random() < 0.06:
                     leds.append((wx, wy, c))
                 else:
@@ -2062,7 +2085,28 @@ def square_avatar(s, cfg, x, y, n=40, cell=6.4):
             d = rnd.random() * 2.2 + (r / n) * 0.6      # builds roughly top to bottom, a little random
             lit.append(f'<rect class="a avb" style="animation-delay:{d:.2f}s" x="{px:.1f}" y="{py:.1f}" '
                        f'width="{sq:.1f}" height="{sq:.1f}" rx="1.2" fill="{SQ_GREENS[lvl]}"/>')
-    s.add(f'<g>{"".join(base)}{"".join(lit)}</g>')
+    # fire: flames made of the same squares rise from the top edge of the emblem, flickering slowly
+    tops = {}
+    for c in range(n):
+        rows_ = [r for r in range(n) if g[r, c] >= 0.16]
+        if rows_:
+            tops[c] = min(rows_)
+    fire_cols = ["#fff1c2", "#e3b341", "#f0883e", "#bd561d"]
+    s.css.add("@keyframes fire{0%,100%{opacity:1}40%{opacity:.35}60%{opacity:.9}}.fire{animation:fire 1.6s ease-in-out infinite}")
+    flames = []
+    for c, top in tops.items():
+        if rnd.random() < 0.25:
+            continue
+        h = int(rnd.integers(1, 5))
+        for k in range(1, h + 1):
+            r = top - k
+            if r < 0:
+                break
+            col = fire_cols[min(3, k - 1 + (1 if rnd.random() < 0.3 else 0))]
+            px, py = x + c * cell, y + r * cell
+            flames.append(f'<rect class="a fire" style="animation-delay:-{rnd.random()*1.6:.2f}s;animation-duration:{1.2+rnd.random()*1.2:.2f}s" '
+                          f'x="{px:.1f}" y="{py:.1f}" width="{sq:.1f}" height="{sq:.1f}" rx="1.2" fill="{col}"/>')
+    s.add(f'<g>{"".join(base)}{"".join(lit)}{"".join(flames)}</g>')
     return n * cell
 
 
