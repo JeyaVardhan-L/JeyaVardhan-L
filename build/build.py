@@ -104,11 +104,16 @@ def _is_green(h):
     return 0.22 <= hh <= 0.45 and ss > 0.25
 
 
+MONO_FIRE = {"fff8e6", "e3b341", "f0883e", "bd561d", "7a3412"}
+
+
 def to_mono(svg, name=""):
-    """1-bit Mac: every colour becomes a grey of the same brightness. The only colour left is the
-    contribution green in the commit city, because there it is data."""
+    """1-bit Mac: every colour becomes a grey of the same brightness, except the contribution greens
+    (the city and the emblem) and the rocket's fire."""
     def f(h):
-        if name == "city.svg" and _is_green(h):
+        if name in ("city.svg", "hero.svg") and _is_green(h):   # contribution squares: city and the emblem
+            return "#" + h
+        if name == "hero.svg" and h in MONO_FIRE:                  # the rocket's flame and pad glow
             return "#" + h
         if h in ("4493f8", "79c0ff"):                 # the accent becomes plain white
             return "#e6edf3"
@@ -117,15 +122,21 @@ def to_mono(svg, name=""):
     return _freeze(_recolour(svg, f).replace("rgba(68,147,248,", "rgba(200,200,205,"), name)
 
 
+PAPER_GREENS = {"0e4429": "#9be9a8", "006d32": "#40c463", "26a641": "#30a14e", "39d353": "#216e39",
+                "aff5b4": "#0b4d24", "d2f8d2": "#216e39"}
+
+
 def to_paper(svg, name=""):
-    """Ink on paper: brightness is inverted into greys, one ink-blue accent, and the contribution city
-    keeps its real greens."""
+    """Ink on paper: brightness is inverted into greys, one ink-blue accent, and pale light-mode
+    greens for the contribution city."""
     def f(h):
         if h in ("4493f8", "79c0ff"):
             return "#2b4cf2"
         if name == "city.svg" and _is_green(h):
-            hh, ll, ss = colorsys.rgb_to_hls(*_rgb(h))        # keep the real contribution greens: strong on paper
-            return "#" + h if ll < 0.62 else _hex(*colorsys.hls_to_rgb(hh, 0.30, ss))
+            if h in PAPER_GREENS:
+                return PAPER_GREENS[h]
+            hh, ll, ss = colorsys.rgb_to_hls(*_rgb(h))        # shaded faces: same green, flipped pale for paper
+            return _hex(*colorsys.hls_to_rgb(hh, max(0.2, min(0.8, 1 - ll)), ss))
         if h == "0d1117":
             return "#fafafa"
         if h == "30363d":
