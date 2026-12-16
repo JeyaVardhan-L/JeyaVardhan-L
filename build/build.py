@@ -552,8 +552,9 @@ def launch_scene(s, x0, y0, W, H, P=4):
             return "#a5c8f0"
         t = ((x - sx) + (y - sy)) / (2 * sr) + 0.5      # lit from the top left
         return mix("#f0f6fc", "#bcd6f5", max(0.0, min(1.0, t)))
-    for (gx_, gy_) in ((sx, sy),):                       # a faint halo around it
-        disc(p, gx_, gy_, sr + 3, lambda x, y: mix(p.get(x, y) or DUSK[3], "#3a6ea8", 0.35))
+    # a soft halo: two faint rings that fade outwards
+    disc(p, sx, sy, sr + 5, lambda x, y: mix(p.get(x, y) or DUSK[3], "#3a6ea8", 0.16))
+    disc(p, sx, sy, sr + 2, lambda x, y: mix(p.get(x, y) or DUSK[3], "#3a6ea8", 0.32))
     disc(p, sx, sy, sr, moon)
 
     # far mountains, with a lit rim on the sun side
@@ -567,8 +568,8 @@ def launch_scene(s, x0, y0, W, H, P=4):
     ridge = [int(round(np.mean(ridge[max(0, i - 2):i + 3]))) for i in range(gw)]
     for x in range(gw):
         for y in range(ridge[x], horizon):
-            p.set(x, y, "#16273d")
-        p.set(x, ridge[x], "#3b5d86" if x > 0 and ridge[x] <= ridge[x - 1] else "#26415f")
+            p.set(x, y, "#1a2d47")
+        p.set(x, ridge[x], "#4a74a8" if x > 0 and ridge[x] <= ridge[x - 1] else "#2c4566")
     # nearer hills on the left, behind the launch site
     for x in range(gw):
         t = 1 - x / (gw * 0.45)
@@ -601,10 +602,10 @@ def launch_scene(s, x0, y0, W, H, P=4):
         for y in range(shore, gh):
             p.set(x, y, "#0d1522")
         p.set(x, shore, "#1b2a40")
-    for y in range(shore + 4, gh):
+    for y in range(shore + 3, gh):     # the shore fades into the page in clean solid rows, no speckle
+        t = (y - shore - 2) / (gh - shore - 2)
         for x in range(gw):
-            if (y - shore - 4) / (gh - shore - 4) > BAYER[y % 4, x % 4] + 0.1:
-                p.set(x, y, C["panel"])
+            p.set(x, y, mix("#0d1522", C["panel"], min(1.0, t * 1.3)))
 
     # launch complex: tower with lattice, gantry arm, pad, hangar, water tower
     tx, pad = 34, shore
@@ -630,8 +631,7 @@ def launch_scene(s, x0, y0, W, H, P=4):
     for y in range(pad - 10, pad):
         p.set(wx + 1, y, "#253244"); p.set(wx + 4, y, "#253244")
 
-    star_svg = stars(s, p, P, x0, y0, 70, int(horizon * 0.5), seed=4, twinkle=0.35)
-    p.fade(l=0.03, r=0.03)
+    star_svg = stars(s, p, P, x0, y0, 42, int(horizon * 0.5), seed=4, twinkle=0.55)
     s.add(f'<g shape-rendering="crispEdges">{p.svg(P, x0, y0)}{star_svg}')
 
     # bright four-point stars

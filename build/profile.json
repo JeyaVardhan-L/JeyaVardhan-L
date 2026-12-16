@@ -13,7 +13,7 @@
     "prompt": "$ now building ",
     "typing": ["a Unix shell in C", "a personal cloud server", "a rocket that steers itself", "a LiDAR odometry study"],
     "meta": "India  ·  Systems  ·  Embedded  ·  Robotics",
-    "scene": "launch_squares",
+    "scene": "launch",
     "name_grid": "JEY"
   },
   "strips": ["pcb", "skyline"],
