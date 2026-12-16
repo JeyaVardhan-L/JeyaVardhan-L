@@ -922,7 +922,135 @@ def pcb_scene(s, x0, y0, W, H, P=5):
     s.add("</g>")
 
 
-SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene}
+def launch_squares(s, x0, y0, W, H, cell=10):
+    """The launch, drawn like the avatar: every part is a clean rounded square on a grid."""
+    cols, rows = W // cell, H // cell
+    sq, rx = cell - 2, 1.6
+    g = [[None] * cols for _ in range(rows)]
+
+    def put(c, r, col):
+        if 0 <= c < cols and 0 <= r < rows:
+            g[r][c] = col
+
+    horizon, shore = 20, 24
+    sky = ["#101722", "#111a27", "#121d2c", "#142132", "#152538", "#17293f", "#1a2e46", "#1d344e",
+           "#203a56", "#23405e"]
+    for r in range(horizon):
+        for c in range(cols):
+            put(c, r, sky[min(len(sky) - 1, r * len(sky) // horizon)])
+    # moon with a soft halo
+    mx, my, mr = int(cols * 0.76), 6, 3.6
+    for r in range(rows):
+        for c in range(cols):
+            d = ((c - mx) ** 2 + (r - my) ** 2) ** 0.5
+            if d <= mr:
+                put(c, r, "#e6edf3" if (c - mx) + (r - my) < 1 else "#c9dcf2")
+            elif d <= mr + 1.3 and r < horizon:
+                put(c, r, "#27466b")
+    put(mx - 1, my - 1, "#b3cbe8"); put(mx + 1, my + 1, "#b3cbe8")
+    # mountains
+    ridge = [int(round(horizon - 3 - 2.2 * np.sin(c / 7 + 0.5) - 1.3 * np.sin(c / 3.1 + 2))) for c in range(cols)]
+    for c in range(cols):
+        for r in range(ridge[c], horizon):
+            put(c, r, "#1e3452")
+        put(c, ridge[c], "#4a74a8")
+    # water and shore
+    for r in range(horizon, shore):
+        for c in range(cols):
+            put(c, r, "#0f2036" if r % 2 else "#16304e")
+    for r in range(shore, rows):
+        for c in range(cols):
+            put(c, r, "#0e1520")
+    # launch tower and hangar
+    tx = 12
+    for r in range(8, shore):
+        put(tx, r, "#56657c"); put(tx + 1, r, "#3a4a60" if r % 2 else "#56657c")
+    put(tx + 2, 11, "#3a4a60"); put(tx + 2, 16, "#3a4a60")
+    for c in range(tx - 1, tx + 9):
+        put(c, shore - 1, "#2a3646")
+    hx = 26
+    for r in range(shore - 3, shore):
+        for c in range(hx, hx + 7):
+            put(c, r, "#2a3646")
+    for c in range(hx, hx + 7):
+        put(c, shore - 4, "#4a5a72")
+    # edges fade into the panel
+    for r in range(rows):
+        for c in range(cols):
+            k = min(1.0, (c + 1) / 6, (cols - c) / 6, (rows - r) / 3)
+            if g[r][c] and k < 1:
+                g[r][c] = mix(g[r][c], C["panel"], (1 - k) * 0.85)
+
+    out = []
+    for r in range(rows):
+        for c in range(cols):
+            if g[r][c]:
+                out.append(f'<rect x="{x0+c*cell+1}" y="{y0+r*cell+1}" width="{sq}" height="{sq}" rx="{rx}" fill="{g[r][c]}"/>')
+    s.add(f'<g>{"".join(out)}')
+
+    def square(c, r, col, cls="", style=""):
+        a = f' class="a {cls}"' if cls else ""
+        st = f' style="{style}"' if style else ""
+        return f'<rect{a}{st} x="{x0+c*cell+1}" y="{y0+r*cell+1}" width="{sq}" height="{sq}" rx="{rx}" fill="{col}"/>'
+
+    rnd = np.random.default_rng(5)
+    # stars that twinkle
+    s.css.add("@keyframes tw{0%,100%{opacity:.2}50%{opacity:1}}.tw{animation:tw 3.2s ease-in-out infinite}")
+    stars_ = []
+    for _ in range(26):
+        c, r = int(rnd.integers(6, cols - 6)), int(rnd.integers(0, 10))
+        if ((c - mx) ** 2 + (r - my) ** 2) ** 0.5 < mr + 2:
+            continue
+        stars_.append(square(c, r, "#cae8ff" if rnd.random() < 0.4 else "#5b7ba3", "tw",
+                             f"animation-delay:-{rnd.random()*3.2:.1f}s"))
+    s.add("".join(stars_))
+    # the moon's reflection shimmering on the water
+    s.css.add("@keyframes sh{0%,100%{opacity:.25}50%{opacity:.95}}.sh{animation:sh 2.4s ease-in-out infinite}")
+    refl = []
+    for i, r in enumerate(range(horizon, shore)):
+        for dc in range(-(3 - i), 4 - i):
+            if (dc + i) % 2 == 0:
+                refl.append(square(mx + dc, r, "#9cc3ee" if i < 2 else "#5b84b5", "sh", f"animation-delay:-{(dc+i)*0.3 % 2.4:.1f}s"))
+    s.add("".join(refl))
+    # clouds drift one square at a time
+    s.css.add(f"@keyframes cl{{from{{transform:translateX(-{cell*3}px)}}to{{transform:translateX({cell*3}px)}}}}"
+              f".cl{{animation:cl 18s steps(6) infinite alternate}}")
+    for i, (cc, cr, ln) in enumerate(((44, 9, 9), (60, 13, 12), (24, 5, 7))):
+        sq_ = "".join(square(cc + k, cr, "#2a4466" if k not in (0, ln - 1) else "#22385a") for k in range(ln))
+        s.add(f'<g class="a cl" style="animation-delay:-{i*6}s;animation-duration:{18+i*5}s">{sq_}</g>')
+    # lights
+    s.css.add("@keyframes bl{0%,49%{opacity:1}50%,100%{opacity:.15}}.bl{animation:bl 1.2s steps(1) infinite}")
+    s.add(square(tx, 7, "#f85149", "bl") + square(tx + 1, 7, "#f85149", "bl"))
+    s.add("".join(square(hx + 1 + k * 2, shore - 2, "#e3b341") for k in range(3)))
+
+    # the rocket: five squares wide, climbs smoothly, flame flickers, smoke at the pad
+    art = ["..w..", ".www.", ".www.", ".wBw.", ".www.", ".BBB.", ".www.", ".www.", "BwwwB", "BwwwB", "B.s.B"]
+    cmap = {"w": "#f0f6fc", "B": "#4493f8", "s": "#6e7681"}
+    rc, rr = tx + 3, shore - 1 - len(art)
+    T = 11
+    climb = H + len(art) * cell + 40
+    s.css.add(
+        f"@keyframes lift{{0%,24%{{transform:translateY(0);opacity:1}}78%{{transform:translateY(-{climb}px);opacity:1}}"
+        f"78.5%,100%{{transform:translateY(-{climb}px);opacity:0}}}}"
+        f".lift{{animation:lift {T}s cubic-bezier(.55,0,.85,.35) infinite}}"
+        f"@keyframes ign{{0%,11%{{opacity:0}}12%,78%{{opacity:1}}79%,100%{{opacity:0}}}}.ign{{animation:ign {T}s steps(1) infinite}}"
+        "@keyframes fl1{0%,49%{opacity:1}50%,100%{opacity:.35}}.fl1{animation:fl1 .24s steps(1) infinite}"
+        "@keyframes fl2{0%,49%{opacity:.35}50%,100%{opacity:1}}.fl2{animation:fl2 .24s steps(1) infinite}"
+        f"@keyframes puff{{0%,12%{{opacity:0}}18%,48%{{opacity:.9}}66%,100%{{opacity:0}}}}.puff{{animation:puff {T}s ease-in-out infinite}}"
+        f"@keyframes trail{{0%,27%{{opacity:0}}31%,77%{{opacity:1}}78%,100%{{opacity:0}}}}.trail{{animation:trail {T}s linear infinite}}")
+    body = "".join(square(rc + i, rr + j, cmap[ch]) for j, row in enumerate(art) for i, ch in enumerate(row) if ch in cmap)
+    flame = (square(rc + 1, rr + len(art), "#e3b341", "fl1") + square(rc + 2, rr + len(art), "#fff1c2", "fl2") +
+             square(rc + 3, rr + len(art), "#e3b341", "fl1") + square(rc + 2, rr + len(art) + 1, "#f0883e", "fl1") +
+             square(rc + 2, rr + len(art) + 2, "#bd561d", "fl2"))
+    trail = "".join(square(rc + 2, rr + len(art) + 3 + k, mix("#6e7681", "#141f2e", k / 10)) for k in range(10))
+    s.add(f'<g class="a lift">{body}<g class="a ign">{flame}</g><g class="a trail">{trail}</g></g>')
+    puffs = "".join(square(rc + dc, shore - 1 + dr, "#6e7681" if dr == 0 else "#484f58")
+                    for dc, dr in ((-2, 0), (-1, 0), (5, 0), (6, 0), (-3, 1), (7, 1), (0, 1), (4, 1)))
+    s.add(f'<g class="a puff">{puffs}</g>')
+    s.add("</g>")
+
+
+SCENES = {"launch": launch_scene, "lidar": lidar_scene, "skyline": skyline_scene, "batcave": batcave_scene, "pcb": pcb_scene, "launch_squares": launch_squares}
 
 
 import numpy as np
@@ -1071,7 +1199,7 @@ def square_name(s, text, x, y, cols, rows=9, cell=22):
 def hero(cfg):
     h = cfg["hero"]
     W, H = 1000, 590
-    s = Svg(W, H, f'{h["name_grid"]}. ' + " ".join(h["typing"]))
+    s = Svg(W, H, f'{cfg["name"]}. ' + " ".join(h["typing"]))
     s.panel()
     s.defs.append(f'<clipPath id="panel"><rect x="1" y="1" width="{W-2}" height="290" rx="12"/></clipPath>')
     s.add('<g clip-path="url(#panel)">')   # the banner stays inside its own frame
@@ -1081,10 +1209,16 @@ def hero(cfg):
     y0 = 310
     side = square_avatar(s, cfg, 40, y0)
     x = 40 + side + 36
-    cell = 22
-    cols = int((W - 40 - x + 4) // cell)
-    gh = square_name(s, h["name_grid"], x, y0, cols, rows=9, cell=cell)
-    typer(s, x, y0 + gh + 34, h["prompt"], h["typing"])
+    s.text(x, y0 + 30, h["eyebrow"], "mono", 12, 500, fill=C["muted"], ls=2.2, upper=True)
+    # the name, in Space Grotesk Bold
+    size = 58
+    while fnt("display", 700).width(h["name_line"].replace("*", ""), size, -0.02 * size) > W - x - 40:
+        size -= 1
+    spans = "".join(f'<tspan fill="{C["accent"] if it else C["ink"]}">{escape(t)}</tspan>' for t, it in segments(h["name_line"]))
+    s.used.add(("display", 700, "normal"))
+    s.add(f'<text x="{x}" y="{y0 + 122}" class="d" font-size="{size}" font-weight="700" letter-spacing="{-0.02*size:.2f}">{spans}</text>')
+    s.add(f'<line x1="{x}" x2="{W-40}" y1="{y0 + 154}" y2="{y0 + 154}" stroke="{C["edge"]}"/>')
+    typer(s, x, y0 + 200, h["prompt"], h["typing"])
     s.text(x, y0 + side - 4, h["meta"], "mono", 10.5, fill=C["faint"], ls=1.4, upper=True)
     s.save("hero.svg")
 
@@ -1282,7 +1416,7 @@ def readme(cfg):
     stack_alt = "; ".join(g["label"] + ": " + ", ".join(g["items"]) for g in cfg["stack"])
     return f"""<!-- Generated by build/build.py from build/profile.json. Edit those, not this file. -->
 
-<img src="assets/hero.svg" width="100%" alt="{escape(cfg['hero']['name_grid'])} ({escape(n)}). Currently building: {escape(', '.join(cfg['hero']['typing']))}.">
+<img src="assets/hero.svg" width="100%" alt="{escape(n)}. Currently building: {escape(', '.join(cfg['hero']['typing']))}.">
 
 <img src="assets/strip-01.svg" width="100%" alt="01 · Projects">
 
