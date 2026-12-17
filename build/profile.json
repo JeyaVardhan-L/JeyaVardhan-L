@@ -18,12 +18,12 @@
   },
   "strips": ["datacenter", "skyline"],
   "stack": [
-    { "label": "C", "icon": "c", "color": "#4493f8" },
-    { "label": "C++", "icon": "cplusplus", "color": "#4493f8" },
-    { "label": "Python", "icon": "python", "color": "#4493f8" },
-    { "label": "ROS", "icon": "ros", "color": "#4493f8" },
-    { "label": "Linux", "icon": "linux", "color": "#4493f8" },
-    { "label": "STM32", "icon": "stmicroelectronics", "color": "#4493f8" },
-    { "label": "Git", "icon": "git", "color": "#4493f8" }
+    { "label": "C", "icon": "c", "color": "#a8b9cc" },
+    { "label": "C++", "icon": "cplusplus", "color": "#6295cb" },
+    { "label": "Python", "icon": "python", "color": "#5a9fd4" },
+    { "label": "ROS", "icon": "ros", "color": "#9fb3d1" },
+    { "label": "Linux", "icon": "linux", "color": "#fcc624" },
+    { "label": "STM32", "icon": "stmicroelectronics", "color": "#3cb4e6" },
+    { "label": "Git", "icon": "git", "color": "#f05032" }
   ]
 }
